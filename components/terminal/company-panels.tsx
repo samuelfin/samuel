@@ -11,6 +11,8 @@ import {
 import type { CompanyMetricInput, CompanyMetricValue, MetricStatusRow } from "@/lib/data/metrics";
 import type { ReaderStatement } from "@/lib/data/financials";
 import { formatReported } from "@/lib/financials/validation";
+import { filedUnderFormerNameNote, renameInForceFor } from "@/lib/companies/renames";
+import type { CompanyRename } from "@/lib/data/companies";
 
 /**
  * The panels a company page is made of, beyond the figures table 3c shipped.
@@ -551,6 +553,8 @@ export interface CompanyDocumentRow {
   title: string;
   kind: string;
   publishedAt: string | null;
+  /** The period the filing reports on; used to place it against a rename. */
+  periodEnd: string | null;
   reviewedAt: string | null;
   sourceUri: string | null;
 }
@@ -580,9 +584,12 @@ const DOCUMENT_KINDS: Record<string, string> = {
 export function AnnualReportsPanel({
   documents,
   auditStatus,
+  renames = [],
 }: {
   documents: readonly CompanyDocumentRow[];
   auditStatus: readonly DocumentAudit[];
+  /** Approved renames of this company, so a filing from before one says so. */
+  renames?: readonly CompanyRename[];
 }) {
   if (documents.length === 0) {
     return (
@@ -625,6 +632,15 @@ export function AnnualReportsPanel({
               ) : (
                 document.title
               )}
+              {/* A filing from before the rename keeps its own printed title;
+                  only the explanation is ours. Placed by the document's own
+                  dates, so a filing carrying neither gets no note. */}
+              {(() => {
+                const under = renameInForceFor(document, renames);
+                return under ? (
+                  <span className="filing-formerly">{filedUnderFormerNameNote(under)}</span>
+                ) : null;
+              })()}
             </th>
             <td>{DOCUMENT_KINDS[document.kind] ?? document.kind}</td>
             <td>{audit(document.id)}</td>

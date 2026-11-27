@@ -147,14 +147,47 @@ describe("the pilot universe", () => {
       "source",
       "note",
       "reportingCurrency",
+      // A recorded rename: the name and ticker the company used to carry, and
+      // the bulletin that announced it. Identity, never a figure — the fields
+      // it may hold are fixed below.
+      "rename",
     ]);
+    // Every field a rename may carry. A number is allowed in exactly one of
+    // them, the page of the notice being cited, and nowhere else.
+    const renameFields = new Set([
+      "formerName",
+      "formerSlug",
+      "formerTicker",
+      "effectiveOn",
+      "effectivePrecision",
+      "note",
+      "document",
+    ]);
+    const documentFields = new Set(["reference", "kind", "page"]);
+
     for (const company of pilot.companies) {
       for (const key of Object.keys(company)) {
         expect(allowed, `${company.ticker} has an unexpected field: ${key}`).toContain(key);
       }
-      for (const value of Object.values(company)) {
+      for (const [key, value] of Object.entries(company)) {
+        if (key === "rename") continue;
         expect(typeof value).toBe("string");
       }
+
+      const rename = (company as { rename?: Record<string, unknown> }).rename;
+      if (!rename) continue;
+      for (const key of Object.keys(rename)) {
+        expect(renameFields, `${company.ticker} rename has an unexpected field: ${key}`).toContain(key);
+        if (key !== "document") expect(typeof rename[key]).toBe("string");
+      }
+      const document = rename.document as Record<string, unknown>;
+      for (const key of Object.keys(document)) {
+        expect(documentFields, `${company.ticker} citation has an unexpected field: ${key}`).toContain(key);
+      }
+      expect(typeof document.reference).toBe("string");
+      // The page is confirmed against the bulletin by a person, or it is null
+      // and the seed refuses to write anything.
+      expect(["number", "object"]).toContain(typeof document.page);
     }
   });
 

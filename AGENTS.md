@@ -19,9 +19,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Where the build is
 
-**Done:** foundation, 2a documents, 2b announcements, 2c editorial, 3a company profiles, 3b people and leadership.
+**Done:** foundation, 2a documents, 2b announcements, 2c editorial, 3a company profiles, 3b people and leadership, **3c financial entry desk**, and **3d metrics and charts** in full — the ratio library with human approval of every formula, the calculation views, the five company tabs, charts, the coverage score, the five-year Excel and PDF download, `/methodology`, and recorded company renames with their "Formerly …" surfaces and company search.
 
-**Phase 3 order:** 3a profiles → 3b people and leadership → **3c financial entry desk** → 3d metrics and charts → 3e dividends and corporate actions. Then 4 IPO centre, 5 public front and accounts (entitlements, Paystack/Flutterwave), 6 pilot launch, 7 Python collectors, 8 AI analyst, 9 data API and market data, 10 scale.
+**Waiting on a person, not on code:** the two NGX change-of-name bulletins must be uploaded and approved before `npm run seed:renames` writes anything; no economist has reviewed the seeded formulas, so most ratios read "Awaiting approval" by design; and sfi-dev's project ref is in dispute (see `scripts/seed-renames.mjs`).
+
+**Phase 3 order:** 3a profiles → 3b people and leadership → 3c financial entry desk → 3d metrics and charts → **3e dividends and corporate actions** *(next)*. Then 4 IPO centre, 5 public front and accounts (entitlements, Paystack/Flutterwave), 6 pilot launch, 7 Python collectors, 8 AI analyst, 9 data API and market data, 10 scale.
 
 Do not start a phase that has not been approved. Plan first, show the plan, then build.
 

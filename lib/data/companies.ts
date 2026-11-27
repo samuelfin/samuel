@@ -1,5 +1,6 @@
 import "server-only";
 import { requireUser } from "@/lib/auth/session";
+import type { CompanySearchEntry } from "@/lib/search";
 import { requireStaffRole } from "@/lib/auth/staff";
 import { createClient } from "@/lib/supabase/server";
 import { notConnected } from "@/lib/providers/registry";
@@ -93,8 +94,32 @@ export interface CompanyDocument {
   title: string;
   kind: string;
   publishedAt: string | null;
+  /**
+   * The period the document reports on. Used, with publishedAt, to place a
+   * filing before or after a rename. reviewedAt is deliberately not used for
+   * that: it is SFI's review date, not a date the document itself carries.
+   */
+  periodEnd: string | null;
   reviewedAt: string | null;
   sourceUri: string | null;
+}
+
+/**
+ * A name a company used to trade under, recorded and approved as a cited fact.
+ * The same company throughout — a rename is not a succession.
+ */
+export interface CompanyRename {
+  id: string;
+  companyId: string;
+  formerName: string;
+  formerSymbol: string | null;
+  formerSlug: string;
+  effectiveOn: string;
+  effectivePrecision: "day" | "month" | "year";
+  /** The notice that announced it: the issuer's or exchange's own copy. */
+  noticeTitle: string | null;
+  noticeUri: string | null;
+  noticePage: number | null;
 }
 
 interface IdentifierRow {
@@ -268,7 +293,7 @@ export async function getCompanyDocuments(companyId: string, limit = 50): Promis
   // for correctness without saying so.
   const { data, error } = await supabase
     .from("documents")
-    .select("id, title, kind, published_at, reviewed_at, source_uri")
+    .select("id, title, kind, published_at, period_end, reviewed_at, source_uri")
     .eq("company_id", companyId)
     .eq("review_status", "approved")
     .order("published_at", { ascending: false, nullsFirst: false })
@@ -280,9 +305,133 @@ export async function getCompanyDocuments(companyId: string, limit = 50): Promis
     title: d.title as string,
     kind: d.kind as string,
     publishedAt: (d.published_at as string | null) ?? null,
+    periodEnd: (d.period_end as string | null) ?? null,
     reviewedAt: (d.reviewed_at as string | null) ?? null,
     sourceUri: (d.source_uri as string | null) ?? null,
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Renames
+// ---------------------------------------------------------------------------
+
+const RENAME_COLUMNS =
+  "id, company_id, former_name, former_symbol, former_slug, effective_on, effective_precision, " +
+  "source_page, documents(title, source_uri)";
+
+interface RenameRow {
+  id: string;
+  company_id: string;
+  former_name: string;
+  former_symbol: string | null;
+  former_slug: string;
+  effective_on: string;
+  effective_precision: string;
+  source_page: number | null;
+  documents: { title: string; source_uri: string | null } | Array<{ title: string; source_uri: string | null }> | null;
+}
+
+function toRename(row: RenameRow): CompanyRename {
+  const notice = Array.isArray(row.documents) ? row.documents[0] : row.documents;
+  return {
+    id: row.id,
+    companyId: row.company_id,
+    formerName: row.former_name,
+    formerSymbol: row.former_symbol,
+    formerSlug: row.former_slug,
+    effectiveOn: row.effective_on,
+    effectivePrecision: row.effective_precision as CompanyRename["effectivePrecision"],
+    noticeTitle: notice?.title ?? null,
+    noticeUri: notice?.source_uri ?? null,
+    noticePage: row.source_page,
+  };
+}
+
+/**
+ * The names one company used to carry, newest first.
+ *
+ * Row-level security already limits this to approved renames of approved
+ * companies, and the filter is restated anyway: the policy is wider for staff,
+ * and a "Formerly …" line is a published claim rather than a desk view.
+ */
+export async function listRenamesForCompany(companyId: string): Promise<CompanyRename[]> {
+  const user = await requireUser();
+  if (user.mode !== "authenticated") return [];
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("company_renames")
+    .select(RENAME_COLUMNS)
+    .eq("company_id", companyId)
+    .eq("review_status", "approved")
+    .order("effective_on", { ascending: false });
+
+  // A missing former name must never take a company page down with it.
+  if (error || !data) return [];
+  return (data as unknown as RenameRow[]).map(toRename);
+}
+
+/**
+ * Every approved rename of the companies given, in one query. The directory
+ * lists eighteen companies and must not ask eighteen times.
+ */
+export async function listRenamesForCompanies(companyIds: readonly string[]): Promise<CompanyRename[]> {
+  const user = await requireUser();
+  if (user.mode !== "authenticated" || companyIds.length === 0) return [];
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("company_renames")
+    .select(RENAME_COLUMNS)
+    .in("company_id", [...companyIds])
+    .eq("review_status", "approved")
+    .order("effective_on", { ascending: false });
+
+  if (error || !data) return [];
+  return (data as unknown as RenameRow[]).map(toRename);
+}
+
+/**
+ * The approved companies, as the command bar needs them: what each is called
+ * and trades as now, and the names and tickers it used to carry.
+ *
+ * Two queries, never one per company. Eighteen companies is small enough to
+ * hand to the browser once per page load, and this becomes a server-side query
+ * behind a request when the universe outgrows a page-load payload — the shape
+ * here does not change when it does.
+ */
+export async function listCompanySearchEntries(limit = 300): Promise<CompanySearchEntry[]> {
+  const companies = await listCompanies(limit);
+  if (companies.length === 0) return [];
+
+  const renames = await listRenamesForCompanies(companies.map((company) => company.id));
+  return companies.map((company) => {
+    const own = renames.filter((rename) => rename.companyId === company.id);
+    return {
+      slug: company.slug,
+      name: company.name,
+      symbol: company.symbol,
+      formerNames: own.map((rename) => rename.formerName),
+      // A former ticker is searchable; whether it resolves is a separate
+      // question the database answers, because somebody else may hold it now.
+      formerSymbols: own.flatMap((rename) => (rename.formerSymbol ? [rename.formerSymbol] : [])),
+    };
+  });
+}
+
+/**
+ * The address of the company that used to carry this symbol — asked only once
+ * the live-symbol lookup has found nobody holding it now. A ticker can be
+ * reassigned, so the function itself goes silent while anyone holds it.
+ */
+export async function currentSlugForFormerSymbol(symbol: string): Promise<string | null> {
+  const user = await requireUser();
+  if (user.mode !== "authenticated") return null;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("company_slug_for_former_symbol", { former: symbol });
+  if (error) return null;
+  return typeof data === "string" && data.length > 0 ? data : null;
 }
 
 // ---------------------------------------------------------------------------

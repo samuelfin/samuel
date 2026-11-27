@@ -4,12 +4,32 @@ import { NGX_INDICES, NGX_SECTORS } from "@/lib/catalog/markets";
 import { INSTRUMENT_CLASSES } from "@/lib/catalog/fixed-income";
 
 /**
- * Global search over the terminal's reference catalogue. Companies, symbols, news,
- * documents and reports join this index once their datasets are connected; until then
- * the search UI says so rather than silently returning nothing.
+ * Global search over the terminal's reference catalogue, and over the companies
+ * on the register. News, documents and reports join this index once their
+ * datasets are connected; until then the search UI says so rather than silently
+ * returning nothing.
+ *
+ * Companies are passed in rather than read here, because this module is
+ * importable by a client component and the register is behind row-level
+ * security. The shell loads the approved companies once per page load and hands
+ * them over; there is a comment at that call site about what to do when the
+ * universe outgrows a page-load payload.
  */
 
-export type SearchCategory = "Function" | "Index" | "Indicator" | "Fixed income" | "Sector";
+export type SearchCategory = "Company" | "Function" | "Index" | "Indicator" | "Fixed income" | "Sector";
+
+/**
+ * A company as search needs it: what it is called now, what it trades as now,
+ * and the names and tickers it used to carry — approved renames only, and
+ * resolved by the caller.
+ */
+export interface CompanySearchEntry {
+  slug: string;
+  name: string;
+  symbol: string | null;
+  formerNames: readonly string[];
+  formerSymbols: readonly string[];
+}
 
 export interface SearchEntry {
   id: string;
@@ -26,8 +46,26 @@ export interface SearchGroup {
   results: SearchEntry[];
 }
 
-export function buildSearchIndex(): SearchEntry[] {
+/** The searchable form of one company, including what it used to be called. */
+export function companySearchEntry(company: CompanySearchEntry): SearchEntry {
+  const formerly = company.formerNames.length > 0 ? ` · formerly ${company.formerNames[0]}` : "";
+  return {
+    id: `co:${company.slug}`,
+    category: "Company",
+    label: company.name,
+    detail: `${company.symbol ?? "Not listed"}${formerly}`,
+    href: `/companies/${company.slug}`,
+    // The code is the live ticker only. A former ticker is a keyword, which
+    // scores below an exact code match — so a symbol somebody holds today always
+    // beats the company that used to hold it.
+    code: company.symbol ?? undefined,
+    keywords: ["company", ...company.formerNames, ...company.formerSymbols],
+  };
+}
+
+export function buildSearchIndex(companies: readonly CompanySearchEntry[] = []): SearchEntry[] {
   return [
+    ...companies.map(companySearchEntry),
     ...MODULES.map((m): SearchEntry => ({ id: `fn:${m.code}`, category: "Function", label: m.label, detail: m.description, href: m.href, code: m.code, keywords: m.keywords })),
     ...NGX_INDICES.map((i): SearchEntry => ({ id: `idx:${i.id}`, category: "Index", label: i.name, detail: `${i.family} index · NGX`, href: "/markets", keywords: ["ngx", "index"] })),
     ...INDICATORS.map((i): SearchEntry => ({ id: `ind:${i.id}`, category: "Indicator", label: i.name, detail: `${i.category} · ${i.source.toUpperCase()}`, href: `/economy#${i.id}`, keywords: [i.category, i.source] })),

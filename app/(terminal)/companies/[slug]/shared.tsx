@@ -3,10 +3,13 @@ import { cache, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound, permanentRedirect, redirect, unstable_rethrow } from "next/navigation";
 import { PageHeader } from "@/components/terminal/ui";
+import { FormerlyLine } from "@/components/terminal/formerly-line";
 import {
   currentSlugForFormerSlug,
+  currentSlugForFormerSymbol,
   getCompanyBySlug,
   LISTING_STATUS_LABELS,
+  listRenamesForCompany,
   normalizeSlug,
   normalizeSymbol,
   slugForSymbol,
@@ -67,8 +70,17 @@ const resolve = cache(
     // A ticker typed into the address bar, which is what an analyst will do.
     const symbol = normalizeSymbol(raw);
     if (symbol) {
+      // Whoever holds the symbol now, first. A ticker is reassigned often
+      // enough that handing a reader last year's owner would be worse than
+      // finding nothing.
       const bySymbol = await slugForSymbol(symbol);
       if (bySymbol) return { moved: bySymbol, permanent: false };
+
+      // Only then the company that used to carry it. Temporary for the same
+      // reason the live lookup is: the mapping can change under a cached
+      // redirect.
+      const byFormerSymbol = await currentSlugForFormerSymbol(symbol);
+      if (byFormerSymbol) return { moved: byFormerSymbol, permanent: false };
     }
 
     return { missing: true };
@@ -130,8 +142,15 @@ export function formatDate(iso: string | null): string {
   );
 }
 
+/**
+ * The company's former names, memoised per request so the frame and any panel
+ * that wants them share one query. Approved renames only; a pending one is a
+ * proposal, and a reader sees nothing of it.
+ */
+const renamesFor = cache(listRenamesForCompany);
+
 /** The header and the tab bar, identical on every tab. */
-export function CompanyFrame({
+export async function CompanyFrame({
   company,
   tab,
   children,
@@ -140,6 +159,8 @@ export function CompanyFrame({
   tab: CompanyTab;
   children: ReactNode;
 }) {
+  const renames = await renamesFor(company.id);
+
   return (
     <>
       <PageHeader
@@ -150,6 +171,16 @@ export function CompanyFrame({
           "Sector not yet recorded."
         }
       />
+
+      {/* Under the title rather than beside it: a reader who knows the old name
+          needs to see it in the same glance as the new one. */}
+      {renames.length > 0 && (
+        <div className="company-formerly">
+          {renames.map((rename) => (
+            <FormerlyLine key={rename.id} rename={rename} />
+          ))}
+        </div>
+      )}
 
       <nav className="company-tabs" aria-label="Company sections">
         {COMPANY_TABS.map((entry) => {

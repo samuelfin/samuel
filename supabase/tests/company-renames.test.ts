@@ -426,3 +426,117 @@ describe("a rename is not a succession", () => {
     await db.query("rollback");
   });
 });
+
+describe("the former symbol, as the rename seed writes it", () => {
+  /**
+   * `npm run seed:renames` writes one closed instrument_identifiers row beside
+   * the live one. The unique indexes on this table apply only to rows with
+   * valid_to null, so the window is the whole safety: a former symbol left open
+   * is either refused outright or — worse, had the index not existed — two
+   * current tickers for one company.
+   */
+  async function equityInstrument(companyId: string): Promise<string> {
+    const { rows } = await db.query<{ id: string }>(
+      "select id from public.instruments where company_id = $1 and asset_class = 'equity' limit 1",
+      [companyId],
+    );
+    return rows[0].id;
+  }
+
+  it("sits beside the live symbol without disturbing it", async () => {
+    await db.query("begin");
+    const instrument = await equityInstrument(hbm);
+    await db.query(
+      `insert into public.instrument_identifiers (instrument_id, scheme, value, valid_from, valid_to)
+       values ($1, 'ngx_symbol', 'WAPCO', '2020-01-01', '2026-07-08')`,
+      [instrument],
+    );
+
+    const { rows } = await db.query<{ value: string; valid_to: Date | null }>(
+      `select value, valid_to from public.instrument_identifiers
+        where instrument_id = $1 and scheme = 'ngx_symbol' order by value`,
+      [instrument],
+    );
+    expect(rows).toHaveLength(2);
+    // HBMNG is what the company trades as, and nothing here touched it.
+    expect(rows.find((r) => r.value === "HBMNG")?.valid_to).toBeNull();
+    expect(rows.find((r) => r.value === "WAPCO")?.valid_to).not.toBeNull();
+    await db.query("rollback");
+  });
+
+  it("refuses a former symbol left open, so the seed has to close it", async () => {
+    await db.query("begin");
+    const instrument = await equityInstrument(hbm);
+    const failure = await expectSqlError(
+      db.query(
+        `insert into public.instrument_identifiers (instrument_id, scheme, value, valid_from)
+         values ($1, 'ngx_symbol', 'WAPCO', '2020-01-01')`,
+        [instrument],
+      ),
+    );
+    expect(failure.message).toMatch(/duplicate key|unique/i);
+    await db.query("rollback");
+  });
+
+  it("closes the day before the new name took effect, never on or after it", async () => {
+    await db.query("begin");
+    const instrument = await equityInstrument(hbm);
+    await db.query(
+      `insert into public.instrument_identifiers (instrument_id, scheme, value, valid_from, valid_to)
+       values ($1, 'ngx_symbol', 'WAPCO', '2020-01-01', '2026-07-08')`,
+      [instrument],
+    );
+    const id = await record({ effectiveOn: "2026-07-09", precision: "day" });
+
+    const { rows } = await db.query<{ gap: number }>(
+      `select (r.effective_on - i.valid_to)::int as gap
+         from public.company_renames r
+         join public.instrument_identifiers i on i.instrument_id = $1 and i.value = 'WAPCO'
+        where r.id = $2`,
+      [instrument, id],
+    );
+    expect(rows[0].gap).toBe(1);
+    await db.query("rollback");
+  });
+
+  it("answers for the closed symbol while the live one still answers for itself", async () => {
+    await db.query("begin");
+    const instrument = await equityInstrument(hbm);
+    await db.query(
+      `insert into public.instrument_identifiers (instrument_id, scheme, value, valid_from, valid_to)
+       values ($1, 'ngx_symbol', 'WAPCO', '2020-01-01', '2026-07-08')`,
+      [instrument],
+    );
+    const id = await record();
+    await db.query("select public.review_company_rename($1, $2, 'approved', 'Checked.')", [id, admin]);
+
+    await asUser(db, reader, async () => {
+      const former = await db.query<{ slug: string | null }>(
+        "select public.company_slug_for_former_symbol('WAPCO') as slug",
+      );
+      expect(former.rows[0].slug).toBe("hbm-nigeria");
+
+      const live = await db.query<{ value: string }>(
+        `select value from public.instrument_identifiers
+          where instrument_id = $1 and scheme = 'ngx_symbol' and valid_to is null`,
+        [instrument],
+      );
+      expect(live.rows.map((r) => r.value)).toEqual(["HBMNG"]);
+    });
+    await db.query("rollback");
+  });
+
+  it("leaves an audit entry naming the symbol that was closed", async () => {
+    await db.query("begin");
+    const id = await record();
+    const { rows } = await db.query<{ former_symbol: string; rename_id: string }>(
+      `select details->>'former_symbol' as former_symbol, details->>'rename_id' as rename_id
+         from public.audit_logs
+        where action = 'company_rename.recorded'
+        order by created_at desc limit 1`,
+    );
+    expect(rows[0].rename_id).toBe(id);
+    expect(rows[0].former_symbol).toBe("WAPCO");
+    await db.query("rollback");
+  });
+});

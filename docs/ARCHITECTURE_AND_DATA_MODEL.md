@@ -116,7 +116,7 @@ security headers, CI); **2a** documents; **2b** announcements; **2c** editorial.
   scores, no rankings, no causal claims**, and "No data yet" until 3c and 3d
   deliver figures. Held to the personal-data standard under Future hooks. Peer
   comparison is deferred.
-- **3c Financial entry desk** *(next)*. An editable **catalogue** of statement
+- **3c Financial entry desk** *(done)*. An editable **catalogue** of statement
   templates: core indicators every company reports, plus the six sector sets from
   the CEO's coverage document — bank, telecoms, cement and industrial, food and
   consumer, oil and gas, power and utilities. Operating metrics (NPL ratio,
@@ -143,7 +143,7 @@ security headers, CI); **2a** documents; **2b** announcements; **2c** editorial.
   Deactivating that dataset hides every figure that came through it at once,
   which is the point of gating on the licence rather than on a copy of its terms
   taken at entry.
-- **3d Metrics and charts** *(in progress)*. System-calculated margins, growth
+- **3d Metrics and charts** *(done, through 3d.6)*. System-calculated margins, growth
   and ROE with recorded formula versions, financial history charts, a **coverage
   score** per company, the five company-page tabs (Overview, Financials, Ratios,
   Dividends, Annual Reports), and a five-year comparison download in Excel and
@@ -189,6 +189,52 @@ security headers, CI); **2a** documents; **2b** announcements; **2c** editorial.
   where it exists, a series that changes basis starts again rather than measuring
   the group against the parent alone, and a predecessor entity's figures are
   linked but never joined.
+  **3d.6 Renamed companies.** Two of the pilot eighteen have been renamed: FBN
+  Holdings became First HoldCo, and Lafarge Africa became HBM Nigeria. A rename
+  is recorded in `company_renames`, keyed on **one** company, deliberately
+  distinct from `company_successions`: a succession is a different legal entity
+  whose figures stay separate under binding rule 5, while a rename leaves the
+  entity, the registration and the figure history untouched and moves only the
+  label. Recording one as the other would either split a continuous series or
+  splice two entities into one. The decisions, with their reasons:
+
+  - **A rename is a published claim, so it cites a notice and waits for a
+    person.** A CHECK refuses a rename citing neither an approved document with
+    a page nor a published announcement, and a reader sees nothing until the row
+    is approved. `npm run seed:renames` therefore writes **pending** rows only,
+    and refuses the whole run — printing what to upload — when a cited bulletin
+    is absent, unapproved, unlicensed or its page unconfirmed. Inventing a
+    source would be worse than seeding nothing.
+  - **The former address and ticker are stored, not derived.** `former_slug` is
+    data somebody checked rather than the output of a slugification rule that
+    might change under a live redirect, and the former NGX symbol is written to
+    `instrument_identifiers` as a **closed** row — `valid_to` the day before the
+    new name took effect — because that table's unique indexes constrain only
+    current rows, so an unclosed former ticker is either refused or a second
+    live identity.
+  - **`valid_from` on that closed row is a forced placeholder.** The column is
+    NOT NULL and nobody published when these companies *first* carried WAPCO or
+    FBNH, so the row opens at the start of SFI's own coverage (2020-01-01), said
+    to be a placeholder in the script and in its audit entry. No reader surface
+    prints an identifier's `valid_from`, and a guard test holds that.
+  - **Dates keep the precision their notice gave.** `effective_precision` is
+    day, month or year, and `formatSourceDate` — the formatter the leadership
+    tenures already use — prints "9 July 2026", "July 2026" or "2026" rather
+    than inventing a day.
+  - **A filing is placed against a rename by its own dates only** — published
+    date, else period end. SFI's review date is not the document's, and a
+    filing carrying neither date gets no note rather than a guess.
+  - **A current ticker always beats a former one.** The page resolver asks who
+    holds a symbol now before asking who used to; `company_slug_for_former_symbol`
+    goes silent while anyone holds it; and the former-ticker redirect stays
+    **temporary**, because a permanent one would be cached for good and a
+    reassigned ticker would then be wrong for good.
+  - **Company search is handed to the browser, for now.** The terminal shell
+    loads the approved companies with their former names and tickers once per
+    page load and passes them to the command bar. Eighteen companies is a small
+    payload and row-level security has already decided what the reader may see;
+    this becomes a server-side query behind a request when the universe outgrows
+    a page load, and the entry shape does not change when it does.
 - **3e Dividends and corporate actions.** History, dates, charts.
 
 Financial history is **entered by an analyst first, not extracted**. Each figure

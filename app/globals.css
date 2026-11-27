@@ -358,6 +358,11 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #d8b9
 .metric-table p{margin:5px 0 0;font-size:10.5px;color:#9aa4a9;line-height:1.6}
 
 /* The company page tabs, and the ratios they lead to (stage 3d). */
+.company-formerly{margin:-6px 0 12px}
+.company-formerly p{margin:0;color:#9aa6ac;font-size:11.5px}
+.company-formerly a{color:#9ec8e0;text-decoration:none;border-bottom:1px dotted #46545d}
+.company-formerly a:hover{color:#cfe3f0}
+.filing-formerly{display:block;margin:3px 0 0;font:10.5px var(--sans);color:#8b979d}
 .company-tabs{display:flex;flex-wrap:wrap;gap:2px;margin:0 0 14px;border-bottom:1px solid #20282e}
 .company-tabs a{padding:8px 13px;font:10px var(--mono);letter-spacing:.5px;color:#8b979d;text-decoration:none;border:1px solid transparent;border-bottom:0;border-radius:4px 4px 0 0}
 .company-tabs a:hover{color:#cfd9de;background:#121920}

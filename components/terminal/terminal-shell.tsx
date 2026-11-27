@@ -3,15 +3,32 @@ import Link from "next/link";
 import { signOut } from "@/app/auth/actions";
 import type { SessionUser } from "@/lib/auth/session";
 import { connectedDatasetCount } from "@/lib/providers/registry";
+import { listCompanySearchEntries } from "@/lib/data/companies";
+import type { CompanySearchEntry } from "@/lib/search";
 import { ShellProvider, NavToggle } from "./shell-context";
 import { SidebarNav } from "./sidebar-nav";
 import { GlobalSearch } from "./global-search";
 import { WatClock } from "./wat-clock";
 
 /** Persistent terminal frame: command bar, module navigation, content and status bar. */
-export function TerminalShell({ user, children }: { user: SessionUser; children: ReactNode }) {
+export async function TerminalShell({ user, children }: { user: SessionUser; children: ReactNode }) {
   const feeds = connectedDatasetCount();
   const isPreview = user.mode === "local_preview";
+
+  // The approved companies, with the names and tickers they used to carry, so
+  // the command bar can find a company by any of them. Loaded once per page
+  // load and handed to the browser: eighteen companies is a small payload, and
+  // row-level security has already decided which ones this reader may see.
+  //
+  // When the universe outgrows a page-load payload this becomes a server query
+  // behind a request — the entry shape does not change when it does. Searching
+  // must not take the terminal down, so a failure leaves the catalogue alone.
+  let companies: CompanySearchEntry[] = [];
+  try {
+    companies = await listCompanySearchEntries();
+  } catch {
+    companies = [];
+  }
 
   return (
     <ShellProvider>
@@ -23,7 +40,7 @@ export function TerminalShell({ user, children }: { user: SessionUser; children:
             <span className="term-mark" aria-hidden="true">S</span>
             <span className="term-brand-text"><strong>SAMUEL</strong> TERMINAL</span>
           </Link>
-          <GlobalSearch />
+          <GlobalSearch companies={companies} />
           <div className="term-top-meta">
             <span
               className={`feed-pill ${feeds ? "is-on" : "is-off"}`}

@@ -2,9 +2,16 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { buildSearchIndex, looksLikeSymbol, search, type SearchEntry } from "@/lib/search";
+import {
+  buildSearchIndex,
+  looksLikeSymbol,
+  search,
+  type CompanySearchEntry,
+  type SearchEntry,
+} from "@/lib/search";
 
 const CATEGORY_TAG: Record<string, string> = {
+  Company: "CO",
   Index: "IDX",
   Indicator: "IND",
   "Fixed income": "FI",
@@ -16,12 +23,17 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * Command bar: global search over the terminal catalogue, plus function codes.
- * Ctrl/⌘+K or "/" focuses it; arrows move; Enter opens; Escape closes.
+ * Command bar: global search over the terminal catalogue and the companies on
+ * the register, plus function codes. Ctrl/⌘+K or "/" focuses it; arrows move;
+ * Enter opens; Escape closes.
+ *
+ * The companies come from the server shell, which has already applied row-level
+ * security. A company is matched on its name, its live ticker, and the names and
+ * tickers it used to carry.
  */
-export function GlobalSearch() {
+export function GlobalSearch({ companies = [] }: { companies?: readonly CompanySearchEntry[] }) {
   const router = useRouter();
-  const index = useMemo(() => buildSearchIndex(), []);
+  const index = useMemo(() => buildSearchIndex(companies), [companies]);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -90,7 +102,11 @@ export function GlobalSearch() {
         aria-autocomplete="list"
         aria-activedescendant={showPanel && active ? optionId(active) : undefined}
         aria-label="Search functions, indices, indicators and sectors"
-        placeholder="Search, or type a function code — ECO, MKT, FI…"
+        placeholder={
+          companies.length > 0
+            ? "Search companies and functions, or type a code — GTCO, ECO, MKT…"
+            : "Search, or type a function code — ECO, MKT, FI…"
+        }
         value={query}
         spellCheck={false}
         autoComplete="off"
@@ -134,8 +150,16 @@ export function GlobalSearch() {
               </li>
             ))}
           </ul>
-          {flat.length === 0 && <p className="cmd-empty">No matching function, index, indicator or sector.</p>}
-          {looksLikeSymbol(query) && (
+          {flat.length === 0 && (
+            <p className="cmd-empty">
+              {companies.length > 0
+                ? "No matching company, function, index, indicator or sector."
+                : "No matching function, index, indicator or sector."}
+            </p>
+          )}
+          {/* Said only while no company is searchable. Once the register has
+              approved companies, this note would be untrue. */}
+          {companies.length === 0 && looksLikeSymbol(query) && (
             <p className="cmd-note">Company and symbol search activates when NGX reference data is connected.</p>
           )}
         </div>

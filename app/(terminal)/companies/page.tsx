@@ -1,22 +1,33 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DataTable, DefinitionList, Notice, PageHeader, Panel, PanelGrid } from "@/components/terminal/ui";
-import { listCompanies, LISTING_STATUS_LABELS, type CompanyProfile } from "@/lib/data/companies";
+import { FormerlyLine } from "@/components/terminal/formerly-line";
+import {
+  listCompanies,
+  listRenamesForCompanies,
+  LISTING_STATUS_LABELS,
+  type CompanyProfile,
+} from "@/lib/data/companies";
+import { renamesByCompany } from "@/lib/companies/renames";
 import { unstable_rethrow } from "next/navigation";
 
 export const metadata: Metadata = { title: "Companies" };
 
 export default async function CompaniesPage() {
-   
+
   let companies: CompanyProfile[] | null = null;
   let failure: string | null = null;
   try {
     companies = await listCompanies();
   } catch (error) {
-    
+
     unstable_rethrow(error);
     failure = error instanceof Error ? error.message : "The directory could not be loaded.";
   }
+
+  // One query for the whole directory, not one per row: eighteen companies now,
+  // and the register is meant to grow.
+  const formerNames = renamesByCompany(await listRenamesForCompanies((companies ?? []).map((c) => c.id)));
 
   const listed = companies?.filter((c) => c.listingStatus === "listed") ?? [];
   const other = companies?.filter((c) => c.listingStatus !== "listed") ?? [];
@@ -59,7 +70,14 @@ export default async function CompaniesPage() {
                       {company.symbol ?? LISTING_STATUS_LABELS[company.listingStatus]}
                     </Link>
                   ),
-                  name: <Link href={`/companies/${company.slug}`}>{company.name}</Link>,
+                  name: (
+                    <>
+                      <Link href={`/companies/${company.slug}`}>{company.name}</Link>
+                      {(formerNames.get(company.id) ?? []).map((rename) => (
+                        <FormerlyLine key={rename.id} rename={rename} className="filing-formerly" />
+                      ))}
+                    </>
+                  ),
                   sector: company.sector ?? "—",
                   industry: company.industry ?? "—",
                   board: company.listingBoard ?? "—",
