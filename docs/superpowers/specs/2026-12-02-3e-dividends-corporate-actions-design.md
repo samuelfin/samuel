@@ -109,14 +109,14 @@ Also binding on the shape:
   instrument and one continuous dividend history. The former ticker is already
   a closed `instrument_identifiers` row. 3e needs no rename special case, and
   having none is the correct outcome, not an oversight.
-- **Instruments exist, but none is approved.** `record_company_profile` creates
-  the equity instrument without a `review_status`, so it takes the table default
-  `pending`, and no migration, function or script ever moves one to `approved`.
-  The read policy on `instruments` admits only approved rows or platform admins,
-  so an ordinary reader sees no instrument at all today. Keying a published fact
-  on an unreviewed identity is the problem `AGENTS.md` names when it says a wrong
-  ticker is a wrong company, so **3e.0 adds instrument review** (§6.0) and the
-  published predicate requires it.
+- **Instruments are approved, but never verified against anything.**
+  `review_company` approves the equity instrument along with its company, by a
+  deliberate and tested cascade. What no part of 3a records is what the ticker
+  was *checked against*: `upsert_company_profile` takes no document and
+  `company_profile_versions` carries no source columns. Keying a published fact
+  on an unverified identity is the problem `AGENTS.md` names when it says a wrong
+  ticker is a wrong company, so **3e.0 adds verification beside approval**
+  (§6.0), and the corporate action's published predicate requires both.
 - **The desk will be empty until a person uploads bulletins.** Same shape of
   blocker as the renames: no dividend notice has been uploaded or approved, so
   nothing can be entered the day this ships. The stage delivers the register and
@@ -161,33 +161,62 @@ rather than a feature.
 
 ## 6. The design
 
-### 6.0 Instrument review, which 3e turns out to need first
+### 6.0 Instrument verification, which 3e turns out to need first
 
-A corporate action is keyed on an instrument, and every instrument in the
-database is `pending`. So 3e opens by making an instrument approvable: a
-`review_instrument(target_instrument, actor_user, p_decision, p_reason)`
-function under `may_enter_figures`, a control on the company desk, an audit entry
-and the self-approval flag — the same shape as every other review in this
-codebase, because it is the same act.
+A corporate action is keyed on an instrument, and nothing has ever recorded what
+an instrument's identity was checked against.
 
-A migration that approved the eighteen wholesale would be faster and would break
-rule 11: an approved row is a human act, and a `update ... set review_status =
-'approved'` in a migration file is not one. A person approves each instrument
-against the NGX directory, which is also where the ticker, listing status and
-sector are meant to be confirmed.
+**What is actually there**, established before this was designed and after one
+wrong reading of it: `review_company` approves the equity instrument along with
+the company, in a deliberate cascade — "a symbol that resolves to an unapproved
+instrument is a company a reader can see but cannot reach" — tested at
+`company-profiles.test.ts:416`, and load-bearing for the symbol→company
+resolution that `lib/data/companies.ts:243` performs for search and the
+former-ticker redirect. So instruments do get approved. But
+`upsert_company_profile` takes no document argument and
+`company_profile_versions` has no `document_id`, `source_page` or
+`source_record_id` — only `change_reason` and `changed_by`. The ticker was never
+cited to anything. The approval records *who* and *when*, never *against what*.
 
-**The approval carries provenance of its own.** `instruments` holds
-`review_status` and nothing else about review — no `reviewed_by`, no
-`reviewed_at` — so an approval would otherwise be an unsourced published claim,
-the one thing this register does not do. The approval therefore records what it
-was checked against: the NGX directory URL, or a cited document with its page,
-when that evidence was retrieved, and who approved it. A cited document is
-validated as everywhere else — approved, licence not `unverified`. A rejection
-needs its reason and cites nothing.
+**So 3e adds verification beside approval rather than redefining approval.**
+Two concepts, two fields:
 
-This is scope the first draft of this design did not contain, and it is in
-because the alternative was publishing a dated entitlement against an identity
-nobody had checked.
+| Field | Means | Written by |
+|---|---|---|
+| `instruments.review_status = 'approved'` | a reader may reach this symbol | `review_company`, unchanged |
+| `instruments.verified_retrieved_at` and its evidence | a person checked this identity against the NGX directory | `verify_instrument`, new |
+
+`verify_instrument(target_instrument, actor_user, p_verified_against_uri,
+p_verified_against_document_id, p_verified_source_page, p_verified_retrieved_at,
+p_note)` records the NGX directory URL, or a cited document with its page,
+when that evidence was retrieved, and who verified it — with the self-approval
+flag and an audit entry, like every other human act in this codebase. A cited
+document is validated as everywhere else: approved, licence not `unverified`.
+
+**The gate then lives on the corporate action, not on the instrument.** The
+published predicate of §6.1 requires the instrument to be both `approved` **and**
+verified. Nothing in 3a changes, no shipped test moves, the symbol keeps
+resolving the day a company is approved — and no dividend displays against an
+identity nobody checked.
+
+Rejected: putting a CHECK on `instruments` that an approved row must carry
+evidence. It would make the next company approval fail with a constraint
+violation, because the cascade writes `approved` with no evidence and has every
+right to. Also rejected: breaking the approval cascade so `approved` means
+verified everywhere. One concept is tidier, but it reopens a shipped phase,
+changes four test files, and leaves a newly approved company's symbol
+unresolvable until someone does a second, unrelated thing.
+
+**A re-verification overwrites the evidence fields and writes the previous
+values to the audit log**, which is append-only per rule 6. That keeps the
+history without a second table, and the current row always says what the
+identity stands on today.
+
+**No migration verifies anything.** Rule 11: this is a human act. A person
+verifies each of the eighteen against the NGX directory, which is also where the
+ticker, listing status and sector are meant to be confirmed — so until that
+happens the register displays nothing, and `AGENTS.md` says so under "Waiting on
+a person, not on code."
 
 ### 6.1 `corporate_actions`
 

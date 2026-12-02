@@ -29,7 +29,7 @@ Five input classes the spec implies but which no task's own happy-path tests wou
 
 1. **A cash dividend with a gross per share but no WHT rate.** Net must read "Pending verification", not fall back to gross and not derive from a null rate. *(Task 4)*
 2. **Two approved cash dividends of the same kind for the same period** — a duplicate interim, which a real register will accumulate. The reconciliation must sum both and say the kind appears twice, rather than silently double-counting or silently dropping one. *(Task 6)*
-3. **An approved action on an instrument whose own `review_status` is not `approved`.** The action must not display: an unapproved instrument is not a published identity. *(Task 1)*
+3. **An approved action on an instrument that is not approved, or that carries no verification evidence.** The action must not display: an unapproved instrument is not a published identity, and an unverified one is an identity nobody checked. *(Task 1)*
 4. **A dividend declared in a currency other than the filing's** — Airtel Africa reports in USD. The reconciliation must refuse to compare and say so; it must never convert. *(Task 6)*
 5. **A withdrawn action inside a period's set.** It stays visible marked withdrawn, and is excluded from the reconciliation sum. *(Task 6)*
 
@@ -56,89 +56,102 @@ Five input classes the spec implies but which no task's own happy-path tests wou
 
 ---
 
-## Task 0 (stage 3e.0): Make an instrument approvable
+## Task 0 (stage 3e.0): Verify an instrument's identity, beside approval
 
-Every instrument in the database is `pending` — `record_company_profile` creates
-it without a `review_status` and nothing ever approves one — and the read policy
-on `instruments` admits only approved rows. A corporate action keyed on an
-unreviewed identity is the problem `AGENTS.md` names when it says a wrong ticker
+`review_company` already approves the equity instrument along with its company,
+by a deliberate and tested cascade. What nothing records is what the ticker was
+**checked against**: `upsert_company_profile` takes no document and
+`company_profile_versions` has no source columns. A corporate action keyed on an
+unverified identity is the problem `AGENTS.md` names when it says a wrong ticker
 is a wrong company, so this comes first. See design §6.0.
 
-**The approval itself carries provenance.** `instruments` today has
-`review_status` and nothing else about review — no `reviewed_by`, no
-`reviewed_at`. An approval that recorded only "approved" would be an unsourced
-published claim, which is the one thing this register does not do. So the
-approval records **what it was checked against**: the NGX directory URL or a
-cited document with its page, when that evidence was retrieved, and who
-approved it.
+**Verification sits beside approval; it does not redefine it.**
+`review_status = 'approved'` keeps its current meaning — a reader may reach this
+symbol — and new `verified_*` columns carry the new one: a person checked this
+identity against the NGX directory. The cascade is untouched, no 3a test moves,
+and the gate that matters goes on the corporate action in Task 1, whose
+predicate requires the instrument to be both approved **and** verified.
+
+**Do not** add a CHECK requiring an approved instrument to carry evidence: the
+cascade writes `approved` with none, so the next company approval would fail with
+a constraint violation.
 
 **Files:**
-- Create: `supabase/migrations/202612020001_instrument_review.sql`
-- Create: `supabase/tests/instrument-review.test.ts`
+- Create: `supabase/migrations/202612020001_instrument_verification.sql`
+- Create: `supabase/tests/instrument-verification.test.ts`
 - Modify: `components/admin/company-desk.tsx`, `app/admin/companies/actions.ts`
 - Modify: `AGENTS.md` ("Waiting on a person, not on code")
 
 **Interfaces:**
-- Produces: `public.review_instrument(target_instrument uuid, actor_user uuid, p_decision text, p_verified_against_uri text default null, p_verified_against_document_id uuid default null, p_verified_source_page integer default null, p_verified_retrieved_at timestamptz default null, p_reason text default null) returns void`, and a `reviewInstrument` server action.
-- Produces on `public.instruments`: `reviewed_by`, `reviewed_at`, `review_self_approved`, `review_reason`, `verified_against_uri`, `verified_against_document_id`, `verified_source_page`, `verified_retrieved_at`.
+- Produces: `public.verify_instrument(target_instrument uuid, actor_user uuid, p_verified_against_uri text default null, p_verified_against_document_id uuid default null, p_verified_source_page integer default null, p_verified_retrieved_at timestamptz default null, p_note text default null) returns void`, and a `verifyInstrument` server action.
+- Produces on `public.instruments`, all nullable, no approved-row CHECK: `verified_by`, `verified_at`, `verification_self_approved`, `verification_note`, `verified_against_uri`, `verified_against_document_id`, `verified_source_page`, `verified_retrieved_at`.
 - Consumes: `public.may_enter_figures(uuid)`, `public.setting_bool(text, boolean)`.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
-it("approves a pending instrument and records who did it and when");
-it("rejects a pending instrument, requiring a reason");
-it("refuses an actor who may not enter figures");
-it("refuses to review an already-reviewed instrument");
-it("flags self-approval and honours review.require_two_person");
-it("writes an audit_logs row naming the instrument and company");
-it("makes the instrument and its identifiers visible to an ordinary reader once approved");
-
-// the approval has provenance of its own
-it("refuses an approval citing neither a directory URL nor a document");
-it("refuses an approval with no retrieval time for its evidence");
+it("records the URL, the retrieval time and the verifier on the instrument");
+it("accepts a cited document with its page instead of a URL");
+it("refuses a verification citing neither a directory URL nor a document");
+it("refuses a verification with no retrieval time for its evidence");
 it("refuses a cited document with no page");
 it("refuses a cited document that is not approved, or whose licence is unverified");
 it("refuses a verified_against_uri that is not http(s)");
-it("records the URL, the retrieval time and the approver on the row");
-it("allows a rejection to cite no evidence, but requires its reason");
+it("refuses a retrieval time in the future");
+it("refuses an actor who may not enter figures");
+it("flags verification_self_approved against the earliest profile version's author");
+it("flags it when that author is unknown");
+it("refuses self-verification when review.require_two_person is on");
+it("writes an audit_logs row naming the instrument and company");
+it("re-verifies, overwriting the evidence and auditing the previous values");
+
+// the cascade is untouched — these pin that nothing in 3a moved
+it("leaves review_company's approval cascade working, with no evidence required");
+it("verifies an instrument that the cascade already approved");
 ```
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run (PowerShell): `npx vitest run supabase/tests/instrument-review.test.ts`
+Run (PowerShell): `npx vitest run supabase/tests/instrument-verification.test.ts`
 Expected: FAIL — function does not exist.
 
 - [ ] **Step 3: Implement**
 
-The function follows `review_company_succession` in shape. Add the eight review
-columns to `instruments`, with a table CHECK that an **approved** row carries a
-retrieval time and at least one of a URL or a cited document, and that a cited
-document carries a page. Validate a cited document the way
-`guard_company_succession_sources` does — approved, licence not `unverified`. A
-rejection needs its reason and cites no evidence.
+Add the eight nullable columns to `instruments`. The only CHECKs are shape
+CHECKs, not state CHECKs: `verified_against_uri` matches `^https?://`;
+`verified_against_document_id is null or verified_source_page is not null`;
+`verified_retrieved_at <= now()`. **No CHECK mentions `review_status`** — see the
+warning above.
 
-**No migration approves any instrument**: rule 11 means an approved row is a
-human act, so the eighteen are approved through the desk by a person checking
-them against the NGX directory. Add the control to the company desk beside the
-existing review controls, with fields for the directory URL or document, its
-page, and when it was retrieved.
+`verify_instrument` enforces what a CHECK cannot: evidence is required (a URL or
+a document), so is a retrieval time, and a cited document is validated the way
+`guard_company_succession_sources` does — approved, licence not `unverified`. It
+sets `verification_self_approved` from the earliest `company_profile_versions`
+row's `changed_by` for that company, true when that is null, and honours
+`review.require_two_person`. A re-verification overwrites the evidence and writes
+the previous values into `audit_logs`, which is append-only per rule 6.
+
+**No migration verifies any instrument**: rule 11 means this is a human act, so
+the eighteen are verified through the desk by a person checking them against the
+NGX directory. Add the control to the company desk beside the existing review
+controls, with fields for the directory URL or document, its page, and when it
+was retrieved.
 
 Then add one line to `AGENTS.md` under "Waiting on a person, not on code": the
-eighteen pilot instruments must be approved against the NGX directory before any
-corporate action can display, because every one is `pending` and the reader
-policy admits only approved rows.
+eighteen pilot instruments must be verified against the NGX directory before any
+corporate action can display, because a corporate action's published predicate
+requires it and no instrument carries that evidence yet.
 
 - [ ] **Step 4: Run to verify they pass**
 
-Run: `npx vitest run supabase/tests/instrument-review.test.ts` then `npm run typecheck`
+Run: `npx vitest run supabase/tests/instrument-verification.test.ts` then `npm run typecheck`
 Expected: PASS, clean.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add -u && git add supabase/migrations/202612020001_instrument_review.sql supabase/tests/instrument-review.test.ts
-git commit -m "Stage 3e.0: an instrument can be approved, by a person"
+git add -u && git add supabase/migrations/202612020001_instrument_verification.sql supabase/tests/instrument-verification.test.ts
+git commit -m "Stage 3e.0: an instrument identity can be verified, by a person"
 ```
 
 ---
@@ -179,6 +192,7 @@ describe("corporate_actions visibility", () => {
   it("anon sees nothing");
   // Review Focus 3
   it("a reader does not see an approved action whose instrument is not approved");
+  it("a reader does not see an approved action whose instrument carries no verification evidence");
   it("a reader stops seeing an action when its source dataset's licence lapses");
   it("hides the whole action when an EARLIER version's licence lapses, not just the head's");
 });
@@ -201,7 +215,7 @@ Create the table per design §6.1 — identity and type, money, ratio, the seven
 - `review_status` CHECK admits `pending`, `approved`, `rejected`, `superseded`, `withdrawn`.
 - Indexes: `(instrument_id, period_end desc)`, `(root_action_id, version)`, and a partial index on `review_status = 'pending'` for the desk queue.
 
-RLS: deny by default, plus one read policy for `authenticated` admitting a row only when `review_status in ('approved','withdrawn')`, its instrument is `approved` and belongs to an approved company, and **every source record in the published chain** passes `is_displayable_source` — not only the head version's, because §6.3 cites older versions' documents for fields that have not moved. One lapsed licence anywhere in the chain hides the whole action. Write the predicate as a `security definer` helper `public.corporate_action_is_published(uuid)`, mirroring `statement_is_published`.
+RLS: deny by default, plus one read policy for `authenticated` admitting a row only when `review_status in ('approved','withdrawn')`, its instrument is `approved` **and verified** (`verified_retrieved_at is not null`, from Task 0 — this is the gate design §6.0 moved here from the instrument itself) and belongs to an approved company, and **every source record in the published chain** passes `is_displayable_source` — not only the head version's, because §6.3 cites older versions' documents for fields that have not moved. One lapsed licence anywhere in the chain hides the whole action. Write the predicate as a `security definer` helper `public.corporate_action_is_published(uuid)`, mirroring `statement_is_published`.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
