@@ -278,3 +278,222 @@ for select to authenticated using (
   or public.has_staff_role(array['financial_analyst'])
   or public.corporate_action_is_published(id)
 );
+
+-- ---------------------------------------------------------------------------
+-- 4. Recording an action
+-- ---------------------------------------------------------------------------
+--
+-- A recorded action is a pending row and nothing else (binding rule 11): this
+-- function never approves, and review arrives in 3e.3. What it does own is the
+-- provenance, which it derives rather than trusts:
+--
+--   * The cited document must be approved and must not carry an unverified
+--     licence, and a cited announcement must be published: the tests
+--     guard_company_succession_sources applies, for the same reason. This is the
+--     only place they can be asked, because a row's source cannot be re-validated
+--     when it is read.
+--   * source_record_id is taken from the cited document's own earliest
+--     source_records row, never from an argument, so an action cannot cite one
+--     document and carry another's licence and retrieval time. An announcement
+--     with no document cited beside it supplies its own source record. A source
+--     with no provenance record at all is refused.
+--   * root_action_id is the new row's own id: a first version is the root of its
+--     own chain. A supersede is stage 3e.3 and is refused here so that no half of
+--     it exists for that stage to inherit.
+--
+-- p_dates is one object keyed by date name, each value
+--   { "on": "2025-04-15", "precision": "day" | "month" | "year" }
+-- and an absent key is an unknown date. A malformed entry, or a name the table
+-- has no column for, is refused: a date silently dropped is a fact the register
+-- loses. The announcements table's lifecycle column is "status", not
+-- "review_status" as the succession guards read it; this function reads "status".
+create or replace function public.record_corporate_action(
+  actor_user uuid,
+  p_instrument_id uuid,
+  p_action_type text,
+  p_dividend_kind text,
+  p_period_type text,
+  p_period_end date,
+  p_currency char(3),
+  p_gross_per_share numeric,
+  p_wht_rate numeric,
+  p_net_per_share_reported numeric,
+  p_subscription_price numeric,
+  p_ratio_new integer,
+  p_ratio_per_existing integer,
+  p_dates jsonb,
+  p_document_id uuid,
+  p_source_page integer,
+  p_announcement_id uuid,
+  p_note text,
+  p_supersedes_id uuid default null,
+  p_changed_fields text[] default null,
+  p_correction_reason text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  new_action uuid := gen_random_uuid();
+  instrument_company uuid;
+  doc_status text;
+  doc_licence text;
+  ann_status text;
+  ann_source uuid;
+  source_record uuid;
+  date_names constant text[] := array[
+    'declared', 'qualification', 'closure', 'agm', 'payment', 'rights_open', 'rights_close'
+  ];
+  date_name text;
+  entry jsonb;
+  on_text text;
+  precision_text text;
+  parsed date[] := array[null, null, null, null, null, null, null]::date[];
+  precisions text[] := array[null, null, null, null, null, null, null]::text[];
+  i integer;
+  clean_note text := nullif(btrim(coalesce(p_note, '')), '');
+begin
+  if not public.may_enter_figures(actor_user) then
+    raise exception 'Actor may not enter financial figures' using errcode = '42501';
+  end if;
+
+  if p_supersedes_id is not null then
+    raise exception 'Superseding a corporate action is not implemented yet' using errcode = '0A000';
+  end if;
+
+  select company_id into instrument_company from public.instruments where id = p_instrument_id;
+  if not found then
+    raise exception 'No such instrument: %', p_instrument_id using errcode = '23503';
+  end if;
+
+  if p_document_id is null and p_announcement_id is null then
+    raise exception 'A corporate action must cite a document or an announcement' using errcode = '23514';
+  end if;
+
+  if p_document_id is not null then
+    select review_status, licence_class into doc_status, doc_licence
+      from public.documents where id = p_document_id;
+    if doc_status is null then
+      raise exception 'No such document: %', p_document_id using errcode = '23503';
+    end if;
+    if doc_status <> 'approved' then
+      raise exception 'A corporate action must cite an approved document' using errcode = '23514';
+    end if;
+    if doc_licence = 'unverified' then
+      raise exception 'A corporate action cannot cite a document whose licence is unverified'
+        using errcode = '23514';
+    end if;
+
+    select id into source_record
+      from public.source_records
+     where document_id = p_document_id
+     order by retrieved_at, id
+     limit 1;
+    if source_record is null then
+      raise exception 'That document has no provenance record; it cannot support a corporate action'
+        using errcode = '23503';
+    end if;
+  end if;
+
+  if p_announcement_id is not null then
+    select status, source_record_id into ann_status, ann_source
+      from public.announcements where id = p_announcement_id;
+    if ann_status is null then
+      raise exception 'No such announcement: %', p_announcement_id using errcode = '23503';
+    end if;
+    if ann_status <> 'published' then
+      raise exception 'A corporate action must cite a published announcement' using errcode = '23514';
+    end if;
+    -- With no document beside it, the announcement is the citation and brings its own source.
+    if source_record is null then
+      source_record := ann_source;
+    end if;
+  end if;
+
+  if p_dates is not null then
+    if jsonb_typeof(p_dates) <> 'object' then
+      raise exception 'p_dates must be an object keyed by date name' using errcode = '23514';
+    end if;
+    for date_name in select k from jsonb_object_keys(p_dates) k loop
+      if not (date_name = any (date_names)) then
+        raise exception 'Unknown date name: %', date_name using errcode = '23514';
+      end if;
+    end loop;
+    for i in 1 .. array_length(date_names, 1) loop
+      entry := p_dates -> date_names[i];
+      continue when entry is null;
+      if jsonb_typeof(entry) <> 'object' then
+        raise exception 'The % date must be an object with "on" and "precision"', date_names[i]
+          using errcode = '23514';
+      end if;
+      on_text := entry ->> 'on';
+      precision_text := entry ->> 'precision';
+      if precision_text is null or precision_text not in ('day', 'month', 'year') then
+        raise exception 'The % date needs a precision of day, month or year', date_names[i]
+          using errcode = '23514';
+      end if;
+      if on_text is null or on_text !~ '^\d{4}-\d{2}-\d{2}$' then
+        raise exception 'The % date "%" is not a date in YYYY-MM-DD form', date_names[i], coalesce(on_text, 'null')
+          using errcode = '23514';
+      end if;
+      begin
+        parsed[i] := on_text::date;
+      exception when datetime_field_overflow or invalid_datetime_format then
+        raise exception 'The % date "%" is not a date in YYYY-MM-DD form', date_names[i], on_text
+          using errcode = '23514';
+      end;
+      precisions[i] := precision_text;
+    end loop;
+  end if;
+
+  insert into public.corporate_actions (
+    id, root_action_id, version, instrument_id, action_type, dividend_kind,
+    period_type, period_end, currency, gross_per_share, wht_rate,
+    net_per_share_reported, subscription_price, ratio_new, ratio_per_existing,
+    declared_on, declared_precision, qualification_on, qualification_precision,
+    closure_on, closure_precision, agm_on, agm_precision,
+    payment_on, payment_precision, rights_open_on, rights_open_precision,
+    rights_close_on, rights_close_precision,
+    document_id, source_page, announcement_id, source_record_id,
+    note, review_status, recorded_by
+  )
+  values (
+    new_action, new_action, 1, p_instrument_id, p_action_type, p_dividend_kind,
+    p_period_type, p_period_end, p_currency, p_gross_per_share, p_wht_rate,
+    p_net_per_share_reported, p_subscription_price, p_ratio_new, p_ratio_per_existing,
+    parsed[1], precisions[1], parsed[2], precisions[2],
+    parsed[3], precisions[3], parsed[4], precisions[4],
+    parsed[5], precisions[5], parsed[6], precisions[6],
+    parsed[7], precisions[7],
+    p_document_id, p_source_page, p_announcement_id, source_record,
+    clean_note, 'pending', actor_user
+  );
+
+  insert into public.audit_logs (actor_user_id, action, details)
+  values (
+    actor_user,
+    'corporate_action.recorded',
+    jsonb_build_object(
+      'corporate_action_id', new_action,
+      'root_action_id', new_action,
+      'instrument_id', p_instrument_id,
+      'company_id', instrument_company,
+      'action_type', p_action_type,
+      'version', 1
+    )
+  );
+
+  return new_action;
+end;
+$$;
+
+revoke all on function public.record_corporate_action(
+  uuid, uuid, text, text, text, date, char, numeric, numeric, numeric, numeric, integer, integer,
+  jsonb, uuid, integer, uuid, text, uuid, text[], text
+) from public, anon, authenticated;
+grant execute on function public.record_corporate_action(
+  uuid, uuid, text, text, text, date, char, numeric, numeric, numeric, numeric, integer, integer,
+  jsonb, uuid, integer, uuid, text, uuid, text[], text
+) to service_role;

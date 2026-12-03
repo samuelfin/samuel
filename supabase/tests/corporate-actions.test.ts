@@ -405,3 +405,250 @@ describe("corporate_actions visibility", () => {
     await db.query("rollback");
   });
 });
+
+/**
+ * Recording an action. The function writes a pending row and nothing else: it
+ * never approves, and it never accepts the provenance it is going to carry.
+ */
+describe("record_corporate_action", () => {
+  type Args = Record<string, unknown>;
+
+  /** Named arguments, so a test names only what it changes. */
+  async function record(over: Args = {}, actor = financial) {
+    const args: Args = {
+      actor_user: actor,
+      p_instrument_id: testcoInstrument,
+      p_action_type: "cash_dividend",
+      p_dividend_kind: "final",
+      p_period_type: "FY",
+      p_period_end: "2025-12-31",
+      p_currency: "NGN",
+      p_gross_per_share: 1,
+      p_wht_rate: null,
+      p_net_per_share_reported: null,
+      p_subscription_price: null,
+      p_ratio_new: null,
+      p_ratio_per_existing: null,
+      p_dates: null,
+      p_document_id: notice,
+      p_source_page: 1,
+      p_announcement_id: null,
+      p_note: null,
+      ...over,
+    };
+    const entries = Object.entries(args);
+    const call = entries.map(([k], i) => `${k} => $${i + 1}`).join(", ");
+    const { rows } = await db.query<{ id: string }>(
+      `select public.record_corporate_action(${call}) as id`,
+      entries.map(([, v]) => (v !== null && typeof v === "object" ? JSON.stringify(v) : v)),
+    );
+    return rows[0].id;
+  }
+
+  async function rowOf(id: string) {
+    const { rows } = await db.query<Record<string, unknown>>("select * from public.corporate_actions where id = $1", [id]);
+    return rows[0];
+  }
+
+  async function refusedRecord(over: Args, code: string, message: string, actor = financial) {
+    const e = await expectSqlError(record(over, actor));
+    expect(e.code).toBe(code);
+    expect(e.message).toContain(message);
+  }
+
+  async function publishedAnnouncement(documentId: string): Promise<string> {
+    const { rows } = await db.query<{ id: string }>(
+      `select public.publish_announcement($1, $2, 'corporate_action', 'Fictional dividend notice',
+         now() - interval '1 hour', null, false, null, null, null) as id`,
+      [analyst, documentId],
+    );
+    return rows[0].id;
+  }
+
+  it("writes a pending row and returns its id", async () => {
+    await db.query("begin");
+    const id = await record();
+    const row = await rowOf(id);
+    expect(row.review_status).toBe("pending");
+    expect(row.action_type).toBe("cash_dividend");
+    expect(row.instrument_id).toBe(testcoInstrument);
+    expect(row.document_id).toBe(notice);
+    await db.query("rollback");
+  });
+
+  it("sets version 1 and root_action_id to the row's own id", async () => {
+    await db.query("begin");
+    const row = await rowOf(await record());
+    expect(row.version).toBe(1);
+    expect(row.supersedes_id).toBeNull();
+    expect(row.root_action_id).toBe(row.id);
+    await db.query("rollback");
+  });
+
+  it("refuses an actor who may not enter figures (role: analyst)", async () => {
+    await refusedRecord({}, "42501", "may not enter", analyst);
+    await refusedRecord({}, "42501", "may not enter", reader);
+  });
+
+  it("accepts a platform admin and a financial_analyst", async () => {
+    await db.query("begin");
+    await record({}, admin);
+    await record({}, financial);
+    await db.query("rollback");
+  });
+
+  it("derives source_record_id from the cited document, ignoring any caller value", async () => {
+    await db.query("begin");
+    const other = await makeDocument(testco);
+    const expected = await db.query<{ id: string }>(
+      "select id from public.source_records where document_id = $1 order by retrieved_at, id limit 1",
+      [other],
+    );
+    expect(expected.rows).toHaveLength(1);
+    // The function has no parameter to carry a source record, so a caller cannot name one.
+    const e = await expectSqlError(record({ p_source_record_id: source }));
+    expect(e.message).toMatch(/p_source_record_id/);
+    await db.query("rollback");
+    await db.query("begin");
+    const other2 = await makeDocument(testco);
+    const expected2 = await db.query<{ id: string }>(
+      "select id from public.source_records where document_id = $1 order by retrieved_at, id limit 1",
+      [other2],
+    );
+    const row = await rowOf(await record({ p_document_id: other2 }));
+    expect(row.source_record_id).toBe(expected2.rows[0].id);
+    expect(row.source_record_id).not.toBe(source);
+    await db.query("rollback");
+  });
+
+  it("refuses an unapproved document", async () => {
+    await db.query("begin");
+    const { rows } = await db.query<{ id: string }>(
+      `select public.record_uploaded_document(
+         $1, 'companies.documents', 'issuer_ir', 'circular', 'Unreviewed notice', 'div/unreviewed.pdf', $2,
+         'application/pdf', 4096, 'issuer_document', $3, 'https://issuer.test/unreviewed.pdf'
+       ) as id`,
+      [analyst, sha256("unreviewed"), testco],
+    );
+    await refusedRecord({ p_document_id: rows[0].id }, "23514", "approved document");
+    await db.query("rollback");
+  });
+
+  it("refuses a document whose licence_class is unverified", async () => {
+    await db.query("begin");
+    const doc = await makeDocument(testco);
+    await db.query("update public.documents set licence_class = 'unverified' where id = $1", [doc]);
+    await refusedRecord({ p_document_id: doc }, "23514", "licence is unverified");
+    await db.query("rollback");
+  });
+
+  it("refuses an unpublished announcement", async () => {
+    await db.query("begin");
+    const ann = await publishedAnnouncement(await makeDocument(testco));
+    await db.query("select public.withdraw_announcement($1, $2, 'Published in error')", [ann, analyst]);
+    await refusedRecord({ p_announcement_id: ann }, "23514", "published announcement");
+    await db.query("rollback");
+  });
+
+  it("accepts a published announcement, and one that cites no document takes the announcement's source", async () => {
+    await db.query("begin");
+    const doc = await makeDocument(testco);
+    const ann = await publishedAnnouncement(doc);
+    const annSource = await db.query<{ source_record_id: string }>(
+      "select source_record_id from public.announcements where id = $1",
+      [ann],
+    );
+    const row = await rowOf(await record({ p_document_id: null, p_source_page: null, p_announcement_id: ann }));
+    expect(row.announcement_id).toBe(ann);
+    expect(row.source_record_id).toBe(annSource.rows[0].source_record_id);
+    await db.query("rollback");
+  });
+
+  it("refuses a record that cites neither a document nor an announcement", async () => {
+    await refusedRecord({ p_document_id: null, p_source_page: null }, "23514", "cite a document or an announcement");
+  });
+
+  it("refuses a document that has no provenance record", async () => {
+    await db.query("begin");
+    const doc = await makeDocument(testco);
+    await db.query("delete from public.source_records where document_id = $1", [doc]);
+    await refusedRecord({ p_document_id: doc }, "23503", "no provenance record");
+    await db.query("rollback");
+  });
+
+  it("refuses an instrument that does not exist", async () => {
+    await refusedRecord({ p_instrument_id: randomUUID() }, "23503", "No such instrument");
+  });
+
+  it("writes an audit_logs row naming the action, root, company and version", async () => {
+    await db.query("begin");
+    const id = await record();
+    const { rows } = await db.query<{ actor_user_id: string; details: Record<string, unknown> }>(
+      "select actor_user_id, details from public.audit_logs where action = 'corporate_action.recorded' and details ->> 'corporate_action_id' = $1",
+      [id],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].actor_user_id).toBe(financial);
+    expect(rows[0].details).toMatchObject({
+      corporate_action_id: id,
+      root_action_id: id,
+      company_id: testco,
+      version: 1,
+      action_type: "cash_dividend",
+    });
+    await db.query("rollback");
+  });
+
+  it("records recorded_by and leaves review_status pending", async () => {
+    await db.query("begin");
+    const row = await rowOf(await record({}, admin));
+    expect(row.recorded_by).toBe(admin);
+    expect(row.review_status).toBe("pending");
+    expect(row.reviewed_by).toBeNull();
+    expect(row.reviewed_at).toBeNull();
+    await db.query("rollback");
+  });
+
+  it("raises 'not implemented' for a supersede, leaving no half-path for 3e.3", async () => {
+    await db.query("begin");
+    const first = await record();
+    await refusedRecord({ p_supersedes_id: first }, "0A000", "not implemented");
+    await db.query("rollback");
+  });
+
+  it("parses p_dates into the date and precision columns, and leaves absent keys null", async () => {
+    await db.query("begin");
+    const row = await rowOf(
+      await record({
+        p_dates: {
+          declared: { on: "2026-03-01", precision: "month" },
+          payment: { on: "2026-04-15", precision: "day" },
+        },
+      }),
+    );
+    expect(String(row.declared_on)).toContain("2026");
+    expect(row.declared_precision).toBe("month");
+    expect(row.payment_precision).toBe("day");
+    expect(row.qualification_on).toBeNull();
+    expect(row.qualification_precision).toBeNull();
+    expect(row.rights_close_on).toBeNull();
+    await db.query("rollback");
+  });
+
+  it("refuses a malformed date entry rather than dropping it", async () => {
+    const bad: Array<[Args, string]> = [
+      [{ p_dates: { payment: { on: "2026-04-15" } } }, "precision"],
+      [{ p_dates: { payment: { on: "2026-04-15", precision: "week" } } }, "precision"],
+      [{ p_dates: { payment: { on: "15 April", precision: "day" } } }, "not a date"],
+      [{ p_dates: { payment: { on: "2026-02-30", precision: "day" } } }, "not a date"],
+      [{ p_dates: { payment: "2026-04-15" } }, "must be an object"],
+      [{ p_dates: { paymnet: { on: "2026-04-15", precision: "day" } } }, "Unknown date"],
+      [{ p_dates: ["2026-04-15"] }, "p_dates must be"],
+    ];
+    for (const [over, fragment] of bad) {
+      await db.query("begin");
+      await refusedRecord(over, "23514", fragment);
+      await db.query("rollback");
+    }
+  });
+});
