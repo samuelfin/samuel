@@ -8,6 +8,8 @@
  * should be handed, even though no browser would execute it.
  */
 
+import { parseMarketTime } from "@/lib/format";
+
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const NGX_SYMBOL = /^[A-Z][A-Z0-9.]{1,14}$/;
 /** Control characters, including the newline and tab a browser would strip. */
@@ -221,5 +223,101 @@ export function validateCompany(input: CompanyInput): CompanyValidation {
     listingBoard,
     ngxSymbol,
     changeReason,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Verifying an instrument's identity
+// ---------------------------------------------------------------------------
+
+/**
+ * What a verification of an instrument's identity must carry.
+ *
+ * Pure, like the rest of this module, and shared by the desk form and the server
+ * action so one set of rules produces one set of messages. The database enforces
+ * all of it again inside verify_instrument, which is the boundary that holds.
+ */
+export interface InstrumentVerificationInput {
+  instrumentId: string;
+  /** The NGX directory page the ticker was read on. */
+  evidenceUri?: string;
+  /** A document instead of a URL. */
+  evidenceDocumentId?: string;
+  /** Required with a document. */
+  evidencePage?: string;
+  /** A `datetime-local` value, e.g. "2026-12-03T10:30", read as market time. */
+  retrievedAt: string;
+  note?: string;
+}
+
+export interface ValidInstrumentVerification {
+  ok: true;
+  instrumentId: string;
+  evidenceUri: string | null;
+  evidenceDocumentId: string | null;
+  evidencePage: number | null;
+  retrievedAtIso: string;
+  note: string | null;
+}
+
+export type InstrumentVerificationValidation =
+  | ValidInstrumentVerification
+  | { ok: false; error: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function validateInstrumentVerification(
+  input: InstrumentVerificationInput,
+  now: Date = new Date(),
+): InstrumentVerificationValidation {
+  const instrumentId = (input.instrumentId ?? "").trim();
+  if (!UUID.test(instrumentId)) return { ok: false, error: "Choose an instrument to verify." };
+
+  const evidenceUri = (input.evidenceUri ?? "").trim();
+  const evidenceDocumentId = (input.evidenceDocumentId ?? "").trim();
+  if (!evidenceUri && !evidenceDocumentId) {
+    return {
+      ok: false,
+      error: "Cite the NGX directory page, or a document, the ticker was checked against.",
+    };
+  }
+  if (evidenceUri && !/^https?:\/\//i.test(evidenceUri)) {
+    return { ok: false, error: "The directory page must be an http or https address." };
+  }
+  if (evidenceDocumentId && !UUID.test(evidenceDocumentId)) {
+    return { ok: false, error: "That is not a document reference." };
+  }
+
+  let evidencePage: number | null = null;
+  if (evidenceDocumentId) {
+    const pageText = (input.evidencePage ?? "").trim();
+    const page = pageText ? Number(pageText) : Number.NaN;
+    if (!Number.isInteger(page) || page < 1) {
+      return { ok: false, error: "Cite the page of the document." };
+    }
+    evidencePage = page;
+  }
+
+  const retrieved = parseMarketTime(input.retrievedAt ?? "");
+  if (!retrieved) return { ok: false, error: "Say when the evidence was retrieved." };
+  // Floored to the minute, which is all a `datetime-local` field offers anyway.
+  // Without it, a person entering the current time — the ordinary case, with the
+  // directory open in the next tab — can land a few seconds ahead of the
+  // server's clock, and verify_instrument refuses anything after now().
+  retrieved.setSeconds(0, 0);
+  if (retrieved.getTime() > now.getTime()) {
+    return { ok: false, error: "The evidence cannot have been retrieved in the future." };
+  }
+
+  const note = clean(input.note);
+
+  return {
+    ok: true,
+    instrumentId,
+    evidenceUri: evidenceUri || null,
+    evidenceDocumentId: evidenceDocumentId || null,
+    evidencePage,
+    retrievedAtIso: retrieved.toISOString(),
+    note,
   };
 }

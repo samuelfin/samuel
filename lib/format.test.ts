@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY, direction, formatAsOf, formatDecimal, formatSignedPercent, isDecimalString } from "./format";
+import { EMPTY, direction, formatAsOf, formatDecimal, formatSignedPercent, isDecimalString, parseMarketTime } from "./format";
 
 describe("formatDecimal", () => {
   it("groups thousands and fixes decimals", () => {
@@ -60,5 +60,29 @@ describe("isDecimalString", () => {
     expect(isDecimalString("-12.5")).toBe(true);
     expect(isDecimalString("12.")).toBe(false);
     expect(isDecimalString(12.5)).toBe(false);
+  });
+});
+
+describe("parseMarketTime", () => {
+  it("reads a zoneless value as Lagos time, whatever zone the server runs in", () => {
+    // The analyst types 10:30 meaning 10:30 in Lagos. Nigeria is UTC+1 all year,
+    // so that is 09:30Z. Left to `new Date()` this depends on the server's own
+    // zone and silently shifts the value by an hour in production.
+    expect(parseMarketTime("2026-12-03T10:30")?.toISOString()).toBe("2026-12-03T09:30:00.000Z");
+  });
+
+  it("keeps a value that already carries a zone", () => {
+    expect(parseMarketTime("2026-12-03T10:30:00Z")?.toISOString()).toBe("2026-12-03T10:30:00.000Z");
+    expect(parseMarketTime("2026-12-03T10:30:00+02:00")?.toISOString()).toBe("2026-12-03T08:30:00.000Z");
+  });
+
+  it("accepts seconds", () => {
+    expect(parseMarketTime("2026-12-03T10:30:45")?.toISOString()).toBe("2026-12-03T09:30:45.000Z");
+  });
+
+  it("returns null for an empty or unparseable value", () => {
+    expect(parseMarketTime("")).toBeNull();
+    expect(parseMarketTime("   ")).toBeNull();
+    expect(parseMarketTime("not-a-date")).toBeNull();
   });
 });

@@ -126,9 +126,16 @@ warning above.
 `verify_instrument` enforces what a CHECK cannot: evidence is required (a URL or
 a document), so is a retrieval time, and a cited document is validated the way
 `guard_company_succession_sources` does — approved, licence not `unverified`. It
-sets `verification_self_approved` from the earliest `company_profile_versions`
-row's `changed_by` for that company, true when that is null, and honours
-`review.require_two_person`. A re-verification overwrites the evidence and writes
+sets `verification_self_approved` from the `changed_by` of the earliest
+`company_profile_versions` row **that carries an `ngx_symbol`** — true when that
+is null — and honours `review.require_two_person`.
+
+**Not the earliest version.** `upsert_company_profile` creates the equity
+instrument inside `if clean_symbol is not null`, so the instrument comes into
+existence at whichever version first supplies a ticker, which need not be
+version 1. Keying on version 1 would let whoever added the ticker to an existing
+company verify their own identity claim with the flag reading `false`, passing
+the two-person gate — rule 9 failing exactly where the flag exists to catch it. A re-verification overwrites the evidence and writes
 the previous values into `audit_logs`, which is append-only per rule 6.
 
 **No migration verifies any instrument**: rule 11 means this is a human act, so

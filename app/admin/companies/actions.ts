@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireStaffRole } from "@/lib/auth/staff";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { validateCompany } from "@/lib/companies/validation";
+import { validateCompany, validateInstrumentVerification } from "@/lib/companies/validation";
 
 /**
  * Server actions for the company registry desk.
@@ -168,39 +168,29 @@ export async function verifyInstrumentAction(
   // The database decides who may enter figures; this is the early, readable no.
   const staff = await requireStaffRole(["financial_analyst"]);
 
-  const instrumentId = field(form, "instrumentId");
-  const uri = field(form, "evidenceUri");
-  const documentId = field(form, "evidenceDocumentId");
-  const pageText = field(form, "evidencePage");
-  const retrieved = field(form, "retrievedAt");
-  const note = field(form, "note");
-
-  if (!UUID.test(instrumentId)) return { error: "Choose an instrument to verify." };
-  if (!uri && !documentId) {
-    return { error: "Cite the NGX directory page, or a document, the ticker was checked against." };
-  }
-  if (uri && !/^https?:\/\//i.test(uri)) return { error: "The directory page must be an http or https address." };
-  if (documentId && !UUID.test(documentId)) return { error: "That is not a document reference." };
-  const page = pageText ? Number(pageText) : null;
-  if (documentId && (page === null || !Number.isInteger(page) || page < 1)) {
-    return { error: "Cite the page of the document." };
-  }
-  const retrievedAt = retrieved ? new Date(retrieved) : null;
-  if (!retrievedAt || Number.isNaN(retrievedAt.getTime())) {
-    return { error: "Say when the evidence was retrieved." };
-  }
+  // The same pure rules the form uses, so one message comes back whichever side
+  // catches it — and the retrieval time is read as market time, not the server's.
+  const checked = validateInstrumentVerification({
+    instrumentId: field(form, "instrumentId"),
+    evidenceUri: field(form, "evidenceUri"),
+    evidenceDocumentId: field(form, "evidenceDocumentId"),
+    evidencePage: field(form, "evidencePage"),
+    retrievedAt: field(form, "retrievedAt"),
+    note: field(form, "note"),
+  });
+  if (!checked.ok) return { error: checked.error };
 
   const admin = createAdminClient();
   if (!admin) return { error: "Server credentials are not configured." };
 
   const { error } = await admin.rpc("verify_instrument", {
-    target_instrument: instrumentId,
+    target_instrument: checked.instrumentId,
     actor_user: staff.userId,
-    p_verified_against_uri: uri || null,
-    p_verified_against_document_id: documentId || null,
-    p_verified_source_page: documentId ? page : null,
-    p_verified_retrieved_at: retrievedAt.toISOString(),
-    p_note: note || null,
+    p_verified_against_uri: checked.evidenceUri,
+    p_verified_against_document_id: checked.evidenceDocumentId,
+    p_verified_source_page: checked.evidencePage,
+    p_verified_retrieved_at: checked.retrievedAtIso,
+    p_note: checked.note,
   });
 
   if (error) {

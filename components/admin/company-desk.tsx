@@ -12,6 +12,8 @@ import {
 // lib/data/companies is server-only. The shapes below are type-only imports,
 // erased at compile time, so they never pull that module into the bundle.
 import { LISTING_STATUSES, LISTING_STATUS_LABELS, NGX_BOARDS, slugify } from "@/lib/companies/validation";
+import { formatAsOf } from "@/lib/format";
+import type { CitableFiling } from "@/lib/data/financials";
 import type { CompanyForDesk, InstrumentVerification, SectorOption } from "@/lib/data/companies";
 
 const EMPTY: CompanyActionState = {};
@@ -229,18 +231,58 @@ export function ReviewCompany({ company }: { company: CompanyForDesk }) {
   );
 }
 
-export function VerifyInstrument({ verification }: { verification: InstrumentVerification }) {
+/** What the instrument's identity was checked against, in words, for a person. */
+function verificationState(verification: InstrumentVerification): string {
+  if (!verification.verifiedAt) {
+    return `Not verified. ${verification.symbol ?? "This ticker"} has not been checked against the NGX directory, so no corporate action can display for it.`;
+  }
+  const evidence =
+    verification.evidenceUri ??
+    `document ${verification.evidenceDocumentId}, page ${verification.evidencePage}`;
+  const retrieved = verification.retrievedAt
+    ? formatAsOf(verification.retrievedAt)
+    : "an unrecorded time";
+  return `Verified${verification.selfVerified ? " (self-verified)" : ""}, evidence retrieved ${retrieved}: ${evidence}.`;
+}
+
+/**
+ * The state of a verification for somebody who may not record one.
+ *
+ * An analyst runs the company register and is the natural reader of "has anybody
+ * checked this ticker?", but entering or checking a figure is a different job
+ * and the database requires it. Showing them a form that can only ever be
+ * refused would be a lie about what they can do, so they are shown the answer.
+ */
+export function InstrumentVerificationState({
+  verification,
+}: {
+  verification: InstrumentVerification;
+}) {
+  return (
+    <p className="panel-note">
+      {verificationState(verification)} Recording a verification needs the financial analyst role.
+    </p>
+  );
+}
+
+export function VerifyInstrument({
+  verification,
+  filings,
+}: {
+  verification: InstrumentVerification;
+  /** Approved, licensed documents a verification may cite. */
+  filings: CitableFiling[];
+}) {
   const [state, action, pending] = useActionState(verifyInstrumentAction, EMPTY);
 
   return (
     <form action={action} className="auth-form">
       <input type="hidden" name="instrumentId" value={verification.instrumentId} />
       <p className="panel-note">
+        {verificationState(verification)}
         {verification.verifiedAt
-          ? `Verified${verification.selfVerified ? " (self-verified)" : ""}, evidence retrieved ${verification.retrievedAt ?? "at an unrecorded time"}: ${
-              verification.evidenceUri ?? `document ${verification.evidenceDocumentId}, page ${verification.evidencePage}`
-            }. Verifying again replaces this; the earlier evidence stays in the audit log.`
-          : `Not verified. ${verification.symbol ?? "This ticker"} has not been checked against the NGX directory, so no corporate action can display for it.`}
+          ? " Verifying again replaces this; the earlier evidence stays in the audit log."
+          : ""}
       </p>
       <label>
         NGX directory page <small>Or cite a document below</small>
@@ -248,8 +290,21 @@ export function VerifyInstrument({ verification }: { verification: InstrumentVer
       </label>
       <label>
         Document <small>Optional, instead of a directory page</small>
-        <input name="evidenceDocumentId" maxLength={36} placeholder="Document reference" />
+        <select name="evidenceDocumentId" defaultValue="">
+          <option value="">No document — citing a directory page</option>
+          {filings.map((filing) => (
+            <option key={filing.id} value={filing.id}>
+              {filing.title}
+              {filing.periodEnd ? ` · ${filing.periodEnd}` : ""}
+            </option>
+          ))}
+        </select>
       </label>
+      {filings.length === 0 ? (
+        <p className="panel-note">
+          No approved, licensed document is available to cite yet, so cite the directory page.
+        </p>
+      ) : null}
       <label>
         Page <small>Required with a document</small>
         <input name="evidencePage" type="number" min={1} />
@@ -270,7 +325,14 @@ export function VerifyInstrument({ verification }: { verification: InstrumentVer
   );
 }
 
-export function CompanyRow({ company }: { company: CompanyForDesk }) {
+export function CompanyRow({
+  company,
+  /** False for staff who may verify a ticker but not write or review a profile. */
+  mayEdit = true,
+}: {
+  company: CompanyForDesk;
+  mayEdit?: boolean;
+}) {
   return (
     <article className="review-row">
       <div className="review-row-main">
@@ -302,9 +364,9 @@ export function CompanyRow({ company }: { company: CompanyForDesk }) {
         {company.hasUnreviewedChanges ? <span className="role-scope">UNREVIEWED CHANGES</span> : null}
         <span className="role-scope">{company.reviewStatus.toUpperCase()}</span>
         <Link className="correct-link" href={`/admin/companies?edit=${company.id}`}>
-          Edit
+          {mayEdit ? "Edit" : "Open"}
         </Link>
-        <ReviewCompany company={company} />
+        {mayEdit ? <ReviewCompany company={company} /> : null}
       </div>
     </article>
   );

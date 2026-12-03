@@ -5,6 +5,8 @@
  * readable message at the moment of typing, not security.
  */
 
+import { parseMarketTime } from "@/lib/format";
+
 /** Mirrors the announcements.category check constraint. */
 export const ANNOUNCEMENT_CATEGORIES = [
   "results",
@@ -39,29 +41,6 @@ export const MAX_SUMMARY = 4000;
 
 /** How far ahead an announcement date may be before it is treated as a typo. */
 const FUTURE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
-
-/**
- * West Africa Time. Nigeria is UTC+1 and has never observed daylight saving, so
- * a fixed offset is exact rather than an approximation.
- */
-const WAT_OFFSET = "+01:00";
-
-/**
- * A `datetime-local` value carries no time zone, and `new Date()` would read it
- * in the *server's* zone — UTC in production — while every display path formats
- * in Africa/Lagos. That silently shifts every announcement by an hour. The
- * analyst is typing market time, so it is read as market time.
- */
-function parseMarketTime(value: string): Date | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-
-  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
-  const withSeconds = /T\d{2}:\d{2}$/.test(trimmed) ? `${trimmed}:00` : trimmed;
-  const parsed = new Date(hasZone ? trimmed : `${withSeconds}${WAT_OFFSET}`);
-
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
 
 export interface AnnouncementInput {
   documentId: string;

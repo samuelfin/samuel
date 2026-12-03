@@ -46,10 +46,23 @@ alter table public.instruments
   add column if not exists verified_source_page integer,
   add column if not exists verified_retrieved_at timestamptz;
 
+-- verification_self_approved is nullable with no default, unlike
+-- companies.review_self_approved, which is `not null default false`. The
+-- difference is deliberate: `false` on a never-verified row asserts "this
+-- verification was not self-approved" about a verification that never happened,
+-- and 3e.1 reads this column to decide whether a second pair of eyes can be
+-- shown. Null says "no verification", which is the truth. The tri-state is
+-- pinned by instruments_verified_flag_present below, so the column is null
+-- exactly when verified_at is — a reader must test verified_at, not
+-- `verification_self_approved = false`, which would silently drop the
+-- never-verified.
+
 alter table public.instruments
   drop constraint if exists instruments_verified_uri_http,
   drop constraint if exists instruments_verified_document_page,
-  drop constraint if exists instruments_verified_page_positive;
+  drop constraint if exists instruments_verified_page_positive,
+  drop constraint if exists instruments_verified_needs_evidence,
+  drop constraint if exists instruments_verified_flag_present;
 
 alter table public.instruments
   add constraint instruments_verified_uri_http
@@ -57,7 +70,20 @@ alter table public.instruments
   add constraint instruments_verified_document_page
     check (verified_against_document_id is null or verified_source_page is not null),
   add constraint instruments_verified_page_positive
-    check (verified_source_page is null or verified_source_page >= 1);
+    check (verified_source_page is null or verified_source_page >= 1),
+  -- A verified row carries its evidence, whoever wrote it. verify_instrument is
+  -- the only intended path, but server code holds the admin client, and a direct
+  -- UPDATE setting verified_at alone would leave an instrument that 3e.1's gate
+  -- reads as checked with nothing behind it — the same failure guard_company_row
+  -- exists to prevent for the profile history. Neither CHECK mentions
+  -- review_status, so review_company's cascade (which writes only review_status,
+  -- leaving all eight columns null) is unaffected.
+  add constraint instruments_verified_needs_evidence
+    check (verified_at is null
+           or (verified_retrieved_at is not null
+               and (verified_against_uri is not null or verified_against_document_id is not null))),
+  add constraint instruments_verified_flag_present
+    check ((verified_at is null) = (verification_self_approved is null));
 
 -- "<= now()" is a CHECK on a moving target, so it is enforced at write time and
 -- not as a constraint a restore could trip over; verify_instrument refuses it.
@@ -129,18 +155,49 @@ begin
     raise exception 'A page belongs to a cited document' using errcode = '23514';
   end if;
 
-  -- An instrument has no recorder of its own: record_company_profile creates it
-  -- as a side effect, so the author is the company's first profile version.
+  -- "No company" is not the same fact as "author unknown", and treating it as
+  -- one would record a self-verification of an identity nobody authored — and,
+  -- under two-person review, make indices, bonds and FX rates unverifiable by
+  -- anybody at all. Refused until that case is designed.
+  if inst.company_id is null then
+    raise exception 'Only a company instrument can be verified this way'
+      using errcode = '23514';
+  end if;
+
+  -- An instrument has no recorder of its own: upsert_company_profile creates it
+  -- as a side effect, inside `if clean_symbol is not null`. So the identity is
+  -- born at whichever profile version first supplied a ticker, which need not be
+  -- version 1 — a symbol is mandatory only for a listed company, and every
+  -- pre-listing company gets its ticker later. The author of the identity is
+  -- therefore the author of the earliest version carrying a symbol, not the
+  -- author of the company.
+  --
   -- Unknown authorship counts as self-verification — if that account has been
   -- deleted the foreign key has nulled it, and reading "someone independent
   -- checked this" out of a null asserts a second pair of eyes nobody can show.
-  if inst.company_id is not null then
+  select changed_by into first_author
+    from public.company_profile_versions
+   where company_id = inst.company_id and ngx_symbol is not null
+   order by version asc limit 1;
+  if first_author is null then
+    -- No version ever carried a symbol: fall back to the company's own author.
     select changed_by into first_author
       from public.company_profile_versions
      where company_id = inst.company_id
      order by version asc limit 1;
   end if;
-  self_flag := first_author is null or first_author = actor_user;
+
+  -- Anyone who has written a version carrying this symbol has had a hand in the
+  -- identity, so their check is not independent. Deliberately cautious: a
+  -- version records the live symbol even when the editor did not change it, so
+  -- an editor who touched only the sector is counted too. Over-flagging records
+  -- a doubt; under-flagging asserts an independence nobody can show.
+  self_flag := first_author is null or first_author = actor_user
+    or exists (
+      select 1 from public.company_profile_versions
+       where company_id = inst.company_id and changed_by = actor_user
+         and ngx_symbol is not null
+    );
 
   if self_flag and public.setting_bool('review.require_two_person', false) then
     raise exception 'Someone other than the person who created this instrument must verify it'

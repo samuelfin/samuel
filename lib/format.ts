@@ -78,6 +78,33 @@ export function formatAsOf(iso: string | null | undefined, withTime = true): str
   return withTime ? `${dateTimeFormatter.format(at)} WAT` : dateFormatter.format(at);
 }
 
+/**
+ * West Africa Time. Nigeria is UTC+1 and has never observed daylight saving, so
+ * a fixed offset is exact rather than an approximation.
+ */
+export const WAT_OFFSET = "+01:00";
+
+/**
+ * A `datetime-local` value carries no time zone, and `new Date()` would read it
+ * in the *server's* zone — UTC in production — while every display path formats
+ * in Africa/Lagos. That silently shifts every such value by an hour. The analyst
+ * is typing market time, so it is read as market time.
+ *
+ * Shared on purpose: the announcement desk found this defect first, and the
+ * instrument verification desk reintroduced it by writing its own `new Date()`.
+ * One implementation, one place to fix it.
+ */
+export function parseMarketTime(value: string): Date | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed);
+  const withSeconds = /T\d{2}:\d{2}$/.test(trimmed) ? `${trimmed}:00` : trimmed;
+  const parsed = new Date(hasZone ? trimmed : `${withSeconds}${WAT_OFFSET}`);
+
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 /** WAT wall-clock time (HH:MM) for the status bar. */
 export function formatWatClock(at: Date): string {
   return clockFormatter.format(at);

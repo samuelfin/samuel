@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { signOut } from "@/app/auth/actions";
-import { CompanyForm, CompanyRow, VerifyInstrument } from "@/components/admin/company-desk";
+import {
+  CompanyForm,
+  CompanyRow,
+  InstrumentVerificationState,
+  VerifyInstrument,
+} from "@/components/admin/company-desk";
 import { requireStaffRole } from "@/lib/auth/staff";
 import {
   getCompanyForDesk,
@@ -12,6 +17,7 @@ import {
   LISTING_STATUS_LABELS,
   type ListingStatus,
 } from "@/lib/data/companies";
+import { listCitableFilings } from "@/lib/data/financials";
 
 export const metadata: Metadata = { title: "Companies" };
 
@@ -35,7 +41,12 @@ export default async function CompanyDeskPage({
 }: {
   searchParams: Promise<{ edit?: string }>;
 }) {
-  const staff = await requireStaffRole(["analyst"]);
+  // financial_analyst is admitted because verifying a ticker is this page's job
+  // and the database requires that role for it. What each of the two may do is
+  // decided below, so neither is shown a control that can only be refused.
+  const staff = await requireStaffRole(["analyst", "financial_analyst"]);
+  const mayEdit = staff.isPlatformAdmin || staff.roles.includes("analyst");
+  const mayVerify = staff.isPlatformAdmin || staff.roles.includes("financial_analyst");
   const { edit } = await searchParams;
   const editId = edit && UUID.test(edit) ? edit : undefined;
 
@@ -43,6 +54,15 @@ export default async function CompanyDeskPage({
   const editing = editId ? await getCompanyForDesk(editId) : null;
   const history = editing ? await listProfileVersions(editing.id) : [];
   const verification = editing ? await getInstrumentVerification(editing.id) : null;
+  // Scoped to this company and to market-wide bulletins — an NGX change-of-name
+  // notice belongs to no single issuer. Only read for somebody who may cite one:
+  // listCitableFilings is gated on the financial analyst role.
+  const filings =
+    mayVerify && verification
+      ? (await listCitableFilings()).filter(
+          (filing) => filing.companyId === null || filing.companyId === editing?.id,
+        )
+      : [];
 
   const pending = companies.filter((c) => c.reviewStatus === "pending");
   const drifted = companies.filter((c) => c.hasUnreviewedChanges);
@@ -112,13 +132,27 @@ export default async function CompanyDeskPage({
               {/* Keyed to the company, so switching between two edits remounts the
                   form rather than carrying the first one's values into the second —
                   the stale-state defect found in the editorial desk at stage 2c. */}
-              <CompanyForm key={editing?.id ?? "new"} company={editing ?? undefined} sectors={sectors} />
+              {mayEdit ? (
+                <CompanyForm key={editing?.id ?? "new"} company={editing ?? undefined} sectors={sectors} />
+              ) : (
+                <p className="panel-note">
+                  Writing a company profile needs the analyst role. You can verify a ticker below.
+                </p>
+              )}
               {editing && verification ? (
                 <>
                   <div className="admin-panel-heading">
                     <div><span>VERIFY</span><h2>Check the ticker</h2></div>
                   </div>
-                  <VerifyInstrument key={verification.instrumentId} verification={verification} />
+                  {mayVerify ? (
+                    <VerifyInstrument
+                      key={verification.instrumentId}
+                      verification={verification}
+                      filings={filings}
+                    />
+                  ) : (
+                    <InstrumentVerificationState verification={verification} />
+                  )}
                 </>
               ) : null}
             </section>
@@ -136,7 +170,7 @@ export default async function CompanyDeskPage({
               ) : (
                 <div className="review-list">
                   {[...pending, ...drifted].map((company) => (
-                    <CompanyRow company={company} key={company.id} />
+                    <CompanyRow company={company} key={company.id} mayEdit={mayEdit} />
                   ))}
                 </div>
               )}
@@ -193,7 +227,7 @@ export default async function CompanyDeskPage({
             ) : (
               <div className="review-list">
                 {approved.map((company) => (
-                  <CompanyRow company={company} key={company.id} />
+                  <CompanyRow company={company} key={company.id} mayEdit={mayEdit} />
                 ))}
               </div>
             )}

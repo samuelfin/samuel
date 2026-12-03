@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { normalizeSlug, normalizeSymbol, slugify, validateCompany, type CompanyInput } from "./validation";
+import {
+  normalizeSlug,
+  normalizeSymbol,
+  slugify,
+  validateCompany,
+  validateInstrumentVerification,
+  type CompanyInput,
+  type InstrumentVerificationInput,
+} from "./validation";
 
 function input(overrides: Partial<CompanyInput> = {}): CompanyInput {
   return {
@@ -286,5 +294,132 @@ describe("the sector", () => {
     for (const sector of ["Industrial Goods", "industrial-goods", "'; drop table sectors; --", "A"]) {
       expect(validateCompany(input({ sectorId: sector })).ok, sector).toBe(false);
     }
+  });
+});
+
+describe("validateInstrumentVerification", () => {
+  const NOW = new Date("2026-12-03T09:40:00.000Z");
+  const INSTRUMENT = "22222222-2222-4222-8222-222222222222";
+  const DOCUMENT = "33333333-3333-4333-8333-333333333333";
+
+  function verification(
+    overrides: Partial<InstrumentVerificationInput> = {},
+  ): InstrumentVerificationInput {
+    return {
+      instrumentId: INSTRUMENT,
+      evidenceUri: "https://ngx.test/directory/EXCEM",
+      retrievedAt: "2026-12-03T10:30",
+      ...overrides,
+    };
+  }
+
+  it("accepts a directory URL with its retrieval time", () => {
+    const result = validateInstrumentVerification(verification(), NOW);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.evidenceUri).toBe("https://ngx.test/directory/EXCEM");
+      expect(result.evidenceDocumentId).toBeNull();
+      expect(result.evidencePage).toBeNull();
+    }
+  });
+
+  it("reads the retrieval time as Lagos time, so the current minute is not an hour ahead", () => {
+    // 10:30 typed in Lagos is 09:30Z — before this NOW of 09:40Z. Read in the
+    // server's zone (UTC in production) it would be 10:30Z, which the database
+    // refuses as retrieved in the future.
+    const result = validateInstrumentVerification(verification(), NOW);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.retrievedAtIso).toBe("2026-12-03T09:30:00.000Z");
+  });
+
+  it("floors the retrieval time to the minute, so client clock skew is not a future time", () => {
+    const result = validateInstrumentVerification(
+      verification({ retrievedAt: "2026-12-03T10:30:59" }),
+      NOW,
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.retrievedAtIso).toBe("2026-12-03T09:30:00.000Z");
+  });
+
+  it("accepts a retrieval time that already carries a zone", () => {
+    const result = validateInstrumentVerification(
+      verification({ retrievedAt: "2026-12-03T09:30:00Z" }),
+      NOW,
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.retrievedAtIso).toBe("2026-12-03T09:30:00.000Z");
+  });
+
+  it("requires an instrument", () => {
+    expect(validateInstrumentVerification(verification({ instrumentId: "" }), NOW).ok).toBe(false);
+    expect(validateInstrumentVerification(verification({ instrumentId: "not-a-uuid" }), NOW).ok).toBe(false);
+  });
+
+  it("requires evidence: a directory URL or a document", () => {
+    const result = validateInstrumentVerification(verification({ evidenceUri: "" }), NOW);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/directory page, or a document/i);
+  });
+
+  it("requires the URL to be http or https", () => {
+    for (const uri of ["javascript:alert(1)", "ftp://ngx.test/x", "ngx.test/directory"]) {
+      expect(validateInstrumentVerification(verification({ evidenceUri: uri }), NOW).ok).toBe(false);
+    }
+  });
+
+  it("requires a page with a cited document", () => {
+    const missing = validateInstrumentVerification(
+      verification({ evidenceUri: "", evidenceDocumentId: DOCUMENT }),
+      NOW,
+    );
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error).toMatch(/page of the document/i);
+
+    const zero = validateInstrumentVerification(
+      verification({ evidenceUri: "", evidenceDocumentId: DOCUMENT, evidencePage: "0" }),
+      NOW,
+    );
+    expect(zero.ok).toBe(false);
+
+    const good = validateInstrumentVerification(
+      verification({ evidenceUri: "", evidenceDocumentId: DOCUMENT, evidencePage: "3" }),
+      NOW,
+    );
+    expect(good.ok).toBe(true);
+    if (good.ok) {
+      expect(good.evidenceDocumentId).toBe(DOCUMENT);
+      expect(good.evidencePage).toBe(3);
+      expect(good.evidenceUri).toBeNull();
+    }
+  });
+
+  it("rejects a document reference that is not a reference", () => {
+    expect(
+      validateInstrumentVerification(verification({ evidenceDocumentId: "the circular" }), NOW).ok,
+    ).toBe(false);
+  });
+
+  it("requires a retrieval time, and refuses an unreadable one", () => {
+    const empty = validateInstrumentVerification(verification({ retrievedAt: "" }), NOW);
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) expect(empty.error).toMatch(/when the evidence was retrieved/i);
+    expect(validateInstrumentVerification(verification({ retrievedAt: "yesterday" }), NOW).ok).toBe(false);
+  });
+
+  it("refuses a retrieval time in the future, as the database does", () => {
+    const result = validateInstrumentVerification(
+      verification({ retrievedAt: "2026-12-04T10:30" }),
+      NOW,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/future/i);
+  });
+
+  it("keeps an optional note, and reports nothing where there is nothing", () => {
+    const withNote = validateInstrumentVerification(verification({ note: "  Checked twice.  " }), NOW);
+    expect(withNote.ok).toBe(true);
+    if (withNote.ok) expect(withNote.note).toBe("Checked twice.");
+    const without = validateInstrumentVerification(verification(), NOW);
+    if (without.ok) expect(without.note).toBeNull();
   });
 });

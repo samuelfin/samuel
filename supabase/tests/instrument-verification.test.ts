@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { createTestDatabase, createUser, expectSqlError, sha256 } from "./db";
+import { asUser, createTestDatabase, createUser, expectSqlError, sha256 } from "./db";
 
 /**
  * An instrument's identity is checked by a person, and the check is recorded.
@@ -276,6 +276,14 @@ describe("the approval cascade is untouched", () => {
     expect(r.verified_by).toBeNull();
   });
 
+  it("does not approve an instrument it verifies", async () => {
+    await db.query("begin");
+    expect((await row()).review_status).toBe("pending");
+    await verify();
+    expect((await row()).review_status).toBe("pending");
+    await db.query("rollback");
+  });
+
   it("verifies an instrument that the cascade already approved", async () => {
     const { company, instrument } = await makeCompany("Afterco Plc", "afterco", "AFTRCO");
     await db.query("select public.review_company($1, $2, 'approved')", [company, admin]);
@@ -283,5 +291,115 @@ describe("the approval cascade is untouched", () => {
     const r = await row(instrument);
     expect(r.review_status).toBe("approved");
     expect(r.verified_by).toBe(financial);
+  });
+});
+
+describe("who authored the identity", () => {
+  /**
+   * The instrument is born at whichever profile version first supplies a ticker,
+   * which need not be version 1: upsert_company_profile creates it inside
+   * `if clean_symbol is not null`, and a symbol is mandatory only for a listed
+   * company. So the author of the identity is the author of the earliest version
+   * that carried a symbol, not the author of the company.
+   */
+  it("flags the person who added the ticker, not the person who created the company", async () => {
+    const { rows } = await db.query<{ id: string }>(
+      `select public.upsert_company_profile(
+         $1, 'Laterco Plc', 'laterco', 'pre_listing', null, null, null, null, null, null, null, null, null
+       ) as id`,
+      [analyst],
+    );
+    const company = rows[0].id;
+    const none = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.instruments where company_id = $1",
+      [company],
+    );
+    expect(none.rows[0].n).toBe(0);
+
+    // `both` adds the ticker at a later version, which creates the instrument.
+    await db.query(
+      `select public.upsert_company_profile(
+         $1, 'Laterco Plc', 'laterco', 'listed', $2, null, null, null, null, null, null, 'LATRCO', 'ticker confirmed'
+       )`,
+      [both, company],
+    );
+    const inst = await db.query<{ id: string }>(
+      "select id from public.instruments where company_id = $1 and asset_class = 'equity'",
+      [company],
+    );
+    const instrument = inst.rows[0].id;
+
+    await db.query("begin");
+    await verify({ instrument, actor: both });
+    expect((await row(instrument)).verification_self_approved).toBe(true);
+    await db.query("rollback");
+
+    await db.query("update public.platform_settings set value = 'true'::jsonb where key = 'review.require_two_person'");
+    try {
+      const e = await expectSqlError(verify({ instrument, actor: both }));
+      expect(e.code).toBe("42501");
+      expect(e.message).toMatch(/other than the person/i);
+    } finally {
+      await db.query("update public.platform_settings set value = 'false'::jsonb where key = 'review.require_two_person'");
+    }
+  });
+
+  it("refuses an instrument that belongs to no company", async () => {
+    const { rows } = await db.query<{ id: string }>(
+      "insert into public.instruments (asset_class, name) values ('index', 'Test index') returning id",
+    );
+    const e = await expectSqlError(verify({ instrument: rows[0].id, actor: financial }));
+    expect(e.code).toBe("23514");
+    expect(e.message).toMatch(/company instrument/i);
+  });
+});
+
+describe("verification cannot be forged", () => {
+  it("gives no client any way to verify an instrument", async () => {
+    for (const who of [reader, financial]) {
+      await asUser(db, who, async () => {
+        const direct = await expectSqlError(
+          db.query("update public.instruments set verified_at = now(), verified_by = $1 where id = $2", [
+            who,
+            testcoInstrument,
+          ]),
+        );
+        expect(direct.code).toBe("42501");
+        const call = await expectSqlError(
+          db.query("select public.verify_instrument($1, $2, 'https://ngx.test/x', null, null, now(), null)", [
+            testcoInstrument,
+            who,
+          ]),
+        );
+        expect(call.code).toBe("42501");
+      });
+    }
+  });
+
+  it("refuses a direct update that claims verification with no evidence", async () => {
+    const e = await expectSqlError(
+      db.query(
+        `update public.instruments
+            set verified_at = now(), verified_by = $1, verification_self_approved = false
+          where id = $2`,
+        [financial, testcoInstrument],
+      ),
+    );
+    expect(e.code).toBe("23514");
+    expect(e.message).toMatch(/instruments_verified_needs_evidence/);
+  });
+
+  it("refuses a verified row that does not say whether it was self-verified", async () => {
+    const e = await expectSqlError(
+      db.query(
+        `update public.instruments
+            set verified_at = now(), verified_by = $1,
+                verified_retrieved_at = now(), verified_against_uri = 'https://ngx.test/x'
+          where id = $2`,
+        [financial, testcoInstrument],
+      ),
+    );
+    expect(e.code).toBe("23514");
+    expect(e.message).toMatch(/instruments_verified_flag_present/);
   });
 });
