@@ -147,9 +147,14 @@ async function insert(cols: Cols): Promise<string> {
   return rows[0].id;
 }
 
-async function refuses(cols: Cols, code = "23514") {
+/**
+ * The row must be refused by the named constraint, not merely by some CHECK: a
+ * clause deleted from one constraint must not be covered for by another.
+ */
+async function refuses(cols: Cols, constraint: string) {
   const e = await expectSqlError(insert(cols));
-  expect(e.code).toBe(code);
+  expect(e.code).toBe("23514");
+  expect(e.message).toContain(`"corporate_actions_${constraint}"`);
   return e;
 }
 
@@ -162,32 +167,40 @@ describe("corporate_actions shape", () => {
   });
 
   it("requires a dividend_kind for a cash dividend and refuses one elsewhere", async () => {
-    await refuses(dividend({ dividend_kind: null }));
-    await refuses(ratio("share_split", { dividend_kind: "final" }));
-    await refuses(dividend({ dividend_kind: "quarterly" }));
+    await refuses(dividend({ dividend_kind: null }), "kind_check");
+    await refuses(ratio("share_split", { dividend_kind: "final" }), "kind_check");
+    await refuses(dividend({ dividend_kind: "quarterly" }), "dividend_kind_check");
   });
 
   it("requires both ratio integers for bonus, rights, split and consolidation", async () => {
     for (const type of ["bonus_issue", "rights_issue", "share_split", "share_consolidation"]) {
-      await refuses(ratio(type, { ratio_new: null }));
-      await refuses(ratio(type, { ratio_per_existing: null }));
+      await refuses(ratio(type, { ratio_new: null }), "ratio_check");
+      await refuses(ratio(type, { ratio_per_existing: null }), "ratio_check");
     }
   });
 
   it("refuses a ratio on a cash dividend", async () => {
-    await refuses(dividend({ ratio_new: 1, ratio_per_existing: 4 }));
+    await refuses(dividend({ ratio_new: 1, ratio_per_existing: 4 }), "ratio_check");
   });
 
   it("refuses zero or negative ratio integers", async () => {
-    await refuses(ratio("bonus_issue", { ratio_new: 0 }));
-    await refuses(ratio("bonus_issue", { ratio_per_existing: -1 }));
+    await refuses(ratio("bonus_issue", { ratio_new: 0 }), "ratio_new_check");
+    await refuses(ratio("bonus_issue", { ratio_per_existing: -1 }), "ratio_per_existing_check");
   });
 
   it("requires a period_end for a cash dividend and allows none for a split", async () => {
-    await refuses(dividend({ period_end: null }));
+    // Both period columns null, so only the dividend-needs-a-period clause can
+    // fire: the pair check is satisfied.
+    await refuses(dividend({ period_type: null, period_end: null }), "period_check");
+    await refuses(ratio("share_split", { period_type: "FY", period_end: "2025-12-31" }), "period_check");
     await db.query("begin");
     await insert(ratio("share_split"));
     await db.query("rollback");
+  });
+
+  it("refuses a period type without its period end, and the reverse, on an action that may carry one", async () => {
+    await refuses(ratio("bonus_issue", { period_type: "FY" }), "period_pair_check");
+    await refuses(ratio("bonus_issue", { period_end: "2025-12-31" }), "period_pair_check");
   });
 
   it("uses the period vocabulary financial_statements already has", async () => {
@@ -196,8 +209,8 @@ describe("corporate_actions shape", () => {
       await insert(dividend({ period_type: p }));
     }
     await db.query("rollback");
-    await refuses(dividend({ period_type: "HY" }));
-    await refuses(dividend({ period_type: "H2" }));
+    await refuses(dividend({ period_type: "HY" }), "period_type_check");
+    await refuses(dividend({ period_type: "H2" }), "period_type_check");
   });
 
   it("refuses a date without its precision, and a precision without its date", async () => {
@@ -211,8 +224,8 @@ describe("corporate_actions shape", () => {
       "rights_close",
     ];
     for (const p of pairs) {
-      await refuses(dividend({ [`${p}_on`]: "2026-03-01" }));
-      await refuses(dividend({ [`${p}_precision`]: "day" }));
+      await refuses(dividend({ [`${p}_on`]: "2026-03-01" }), `${p}_pair_check`);
+      await refuses(dividend({ [`${p}_precision`]: "day" }), `${p}_pair_check`);
     }
     await db.query("begin");
     await insert(dividend({ declared_on: "2026-03-01", declared_precision: "day" }));
@@ -225,26 +238,26 @@ describe("corporate_actions shape", () => {
       await insert(dividend({ payment_on: "2026-03-01", payment_precision: p }));
     }
     await db.query("rollback");
-    await refuses(dividend({ payment_on: "2026-03-01", payment_precision: "week" }));
+    await refuses(dividend({ payment_on: "2026-03-01", payment_precision: "week" }), "payment_precision_check");
   });
 
   it("refuses a row citing neither a document nor an announcement", async () => {
-    await refuses(dividend({ document_id: null, source_page: null }));
+    await refuses(dividend({ document_id: null, source_page: null }), "source_check");
   });
 
   it("refuses a cited document with no source_page", async () => {
-    await refuses(dividend({ source_page: null }));
-    await refuses(dividend({ source_page: 0 }));
+    await refuses(dividend({ source_page: null }), "page_check");
+    await refuses(dividend({ source_page: 0 }), "source_page_check");
   });
 
   it("refuses a gross_per_share of zero or less", async () => {
-    await refuses(dividend({ gross_per_share: 0 }));
-    await refuses(dividend({ gross_per_share: -1 }));
+    await refuses(dividend({ gross_per_share: 0 }), "gross_per_share_check");
+    await refuses(dividend({ gross_per_share: -1 }), "gross_per_share_check");
   });
 
   it("refuses a wht_rate below 0 or above 1", async () => {
-    await refuses(dividend({ wht_rate: -0.01 }));
-    await refuses(dividend({ wht_rate: 1.01 }));
+    await refuses(dividend({ wht_rate: -0.01 }), "wht_rate_check");
+    await refuses(dividend({ wht_rate: 1.01 }), "wht_rate_check");
     await db.query("begin");
     await insert(dividend({ wht_rate: 0 }));
     await insert(dividend({ wht_rate: 1 }));
@@ -252,8 +265,8 @@ describe("corporate_actions shape", () => {
   });
 
   it("refuses a subscription_price on anything but a rights issue", async () => {
-    await refuses(dividend({ subscription_price: 1 }));
-    await refuses(ratio("bonus_issue", { subscription_price: 1 }));
+    await refuses(dividend({ subscription_price: 1 }), "subscription_check");
+    await refuses(ratio("bonus_issue", { subscription_price: 1, currency: "NGN" }), "subscription_check");
     await db.query("begin");
     await insert(ratio("rights_issue", { subscription_price: 1, currency: "NGN" }));
     await db.query("rollback");
@@ -265,13 +278,13 @@ describe("corporate_actions shape", () => {
       await insert(dividend({ review_status: s }));
     }
     await db.query("rollback");
-    await refuses(dividend({ review_status: "published" }));
+    await refuses(dividend({ review_status: "published" }), "review_status_check");
   });
 
   it("refuses control characters and over-long text in the free-text columns", async () => {
-    await refuses(dividend({ note: "bad\u0007note" }));
-    await refuses(dividend({ withdrawal_reason: "x" }));
-    await refuses(dividend({ correction_reason: "y".repeat(501) }));
+    await refuses(dividend({ note: "bad\u0007note" }), "note_check");
+    await refuses(dividend({ withdrawal_reason: "x" }), "withdrawal_reason_check");
+    await refuses(dividend({ correction_reason: "y".repeat(501) }), "correction_reason_check");
   });
 });
 
@@ -328,11 +341,36 @@ describe("corporate_actions visibility", () => {
     }
   });
 
-  it("a reader does not see an approved action whose instrument is not approved", async () => {
+  // The two clauses are isolated from each other: review_company cascades an
+  // approval to the instrument, so a test that only unapproves the company
+  // would pass on either clause alone. The instrument's status is set directly,
+  // as the privileged role, to pull them apart.
+  it("a reader does not see an approved action whose instrument is not approved, though its company is", async () => {
     await db.query("begin");
-    const other = await makeCompany("Unreviewed Issuer Plc", "unreviewed-issuer", "UNRV", false);
+    const other = await makeCompany("Approved Issuer Plc", "approved-issuer", "APPR");
+    await verifyInstrument(other.instrument);
     const id = await insert(dividend({ instrument_id: other.instrument, review_status: "approved" }));
+    expect(await idsSeenBy(reader)).toContain(id);
+    await db.query("update public.instruments set review_status = 'pending' where id = $1", [other.instrument]);
     expect(await idsSeenBy(reader)).not.toContain(id);
+    await db.query("rollback");
+  });
+
+  it("a reader does not see an approved action whose company is not approved, though its instrument is", async () => {
+    await db.query("begin");
+    // Never approved, so its instrument is pending; approve the instrument alone.
+    const other = await makeCompany("Pending Issuer Plc", "pending-issuer", "PEND", false);
+    await db.query("update public.instruments set review_status = 'approved' where id = $1", [other.instrument]);
+    await verifyInstrument(other.instrument);
+    const id = await insert(dividend({ instrument_id: other.instrument, review_status: "approved" }));
+    const { rows } = await db.query<{ review_status: string }>(
+      "select review_status from public.instruments where id = $1",
+      [other.instrument],
+    );
+    expect(rows[0].review_status).toBe("approved");
+    expect(await idsSeenBy(reader)).not.toContain(id);
+    await db.query("select public.review_company($1, $2, 'approved')", [other.company, admin]);
+    expect(await idsSeenBy(reader)).toContain(id);
     await db.query("rollback");
   });
 
