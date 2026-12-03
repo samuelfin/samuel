@@ -23,6 +23,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 **Waiting on a person, not on code:** the two NGX change-of-name bulletins must be uploaded and approved before `npm run seed:renames` writes anything; no economist has reviewed the seeded formulas, so most ratios read "Awaiting approval" by design; and sfi-dev's project ref is in dispute (see `scripts/seed-renames.mjs`).
 
+The eighteen pilot instruments must be **verified** against the NGX directory (through the company desk) before any corporate action can display: a corporate action's published predicate requires it, and no instrument carries that evidence yet.
+
 **Phase 3 order:** 3a profiles → 3b people and leadership → 3c financial entry desk → 3d metrics and charts → **3e dividends and corporate actions** *(next)*. Then 4 IPO centre, 5 public front and accounts (entitlements, Paystack/Flutterwave), 6 pilot launch, 7 Python collectors, 8 AI analyst, 9 data API and market data, 10 scale.
 
 Do not start a phase that has not been approved. Plan first, show the plan, then build.

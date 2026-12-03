@@ -1,0 +1,287 @@
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { createTestDatabase, createUser, expectSqlError, sha256 } from "./db";
+
+/**
+ * An instrument's identity is checked by a person, and the check is recorded.
+ *
+ * review_company approves a company's equity instrument along with it, by design,
+ * with no evidence: "a reader may reach this symbol". That says nothing about
+ * whether the ticker was ever checked against the NGX directory, and a corporate
+ * action keyed on an unchecked ticker is a published claim about the wrong
+ * company. So verification sits beside approval and never redefines it. All
+ * fixtures here are fictional.
+ */
+
+let db: PGlite;
+let analyst: string;
+let financial: string;
+let admin: string;
+let reader: string;
+let both: string;
+let testco: string;
+let testcoInstrument: string;
+let notice: string;
+
+beforeAll(async () => {
+  db = await createTestDatabase();
+  analyst = await createUser(db, { staff: ["analyst"] });
+  financial = await createUser(db, { staff: ["financial_analyst"] });
+  admin = await createUser(db, { admin: true });
+  reader = await createUser(db);
+  // Writes company profiles and may enter figures: the one person who can self-verify.
+  both = await createUser(db, { staff: ["analyst", "financial_analyst"] });
+  const made = await makeCompany("Testco Holdings Plc", "testco-holdings", "TESTCO");
+  testco = made.company;
+  testcoInstrument = made.instrument;
+  notice = await makeDocument(testco);
+}, 180_000);
+
+afterEach(async () => {
+  await db.query("rollback").catch(() => undefined);
+});
+
+let counter = 0;
+
+async function makeCompany(name: string, slug: string, symbol: string, author = analyst) {
+  const { rows } = await db.query<{ id: string }>(
+    `select public.upsert_company_profile(
+       $1, $2, $3, 'listed', null, null, null, null, null, null, null, $4, null
+     ) as id`,
+    [author, name, slug, symbol],
+  );
+  const inst = await db.query<{ id: string }>(
+    "select id from public.instruments where company_id = $1 and asset_class = 'equity'",
+    [rows[0].id],
+  );
+  return { company: rows[0].id, instrument: inst.rows[0].id };
+}
+
+async function makeDocument(companyId: string, opts: { approve?: boolean; licence?: string } = {}) {
+  counter += 1;
+  const { rows } = await db.query<{ id: string }>(
+    `select public.record_uploaded_document(
+       $1, 'companies.documents', 'issuer_ir', 'circular', $2, $3, $4,
+       'application/pdf', 4096, $5, $6, 'https://ngx.test/directory.pdf'
+     ) as id`,
+    [
+      analyst,
+      `Directory extract ${counter}`,
+      `ngx/dir-${counter}.pdf`,
+      sha256(`dir-${counter}`),
+      opts.licence ?? "issuer_document",
+      companyId,
+    ],
+  );
+  if (opts.approve !== false) await db.query("select public.review_document($1, $2, 'approved')", [rows[0].id, admin]);
+  return rows[0].id;
+}
+
+interface Input {
+  actor?: string;
+  instrument?: string;
+  uri?: string | null;
+  documentId?: string | null;
+  page?: number | null;
+  retrievedAt?: string | null;
+  note?: string | null;
+}
+
+async function verify(o: Input = {}) {
+  await db.query("select public.verify_instrument($1, $2, $3, $4, $5, $6, $7)", [
+    o.instrument ?? testcoInstrument,
+    o.actor ?? financial,
+    o.uri === undefined ? "https://ngx.test/directory/TESTCO" : o.uri,
+    o.documentId ?? null,
+    o.page ?? null,
+    o.retrievedAt === undefined ? "2026-11-30T10:00:00Z" : o.retrievedAt,
+    o.note ?? null,
+  ]);
+}
+
+async function row(instrument = testcoInstrument) {
+  const { rows } = await db.query<Record<string, unknown>>("select * from public.instruments where id = $1", [instrument]);
+  return rows[0];
+}
+
+describe("verifying an instrument", () => {
+  it("records the URL, the retrieval time and the verifier on the instrument", async () => {
+    await db.query("begin");
+    await verify();
+    const r = await row();
+    expect(r.verified_against_uri).toBe("https://ngx.test/directory/TESTCO");
+    expect(new Date(r.verified_retrieved_at as string).toISOString()).toBe("2026-11-30T10:00:00.000Z");
+    expect(r.verified_by).toBe(financial);
+    expect(r.verified_at).not.toBeNull();
+    await db.query("rollback");
+  });
+
+  it("accepts a cited document with its page instead of a URL", async () => {
+    await db.query("begin");
+    await verify({ uri: null, documentId: notice, page: 3 });
+    const r = await row();
+    expect(r.verified_against_document_id).toBe(notice);
+    expect(r.verified_source_page).toBe(3);
+    await db.query("rollback");
+  });
+
+  it("refuses a verification citing neither a directory URL nor a document", async () => {
+    const e = await expectSqlError(verify({ uri: null }));
+    expect(e.code).toBe("23514");
+    expect(e.message).toMatch(/directory page or a document/i);
+  });
+
+  it("refuses a verification with no retrieval time for its evidence", async () => {
+    const e = await expectSqlError(verify({ retrievedAt: null }));
+    expect(e.code).toBe("23514");
+    expect(e.message).toMatch(/when the evidence was retrieved/i);
+  });
+
+  it("refuses a cited document with no page", async () => {
+    const e = await expectSqlError(verify({ uri: null, documentId: notice, page: null }));
+    expect(e.code).toBe("23514");
+  });
+
+  it("refuses a cited document that is not approved, or whose licence is unverified", async () => {
+    const unapproved = await makeDocument(testco, { approve: false });
+    const a = await expectSqlError(verify({ uri: null, documentId: unapproved, page: 1 }));
+    expect(a.code).toBe("23514");
+    expect(a.message).toMatch(/approved document/i);
+    const unlicensed = await makeDocument(testco, { licence: "unverified" });
+    const b = await expectSqlError(verify({ uri: null, documentId: unlicensed, page: 1 }));
+    expect(b.code).toBe("23514");
+    expect(b.message).toMatch(/licence is unverified/i);
+  });
+
+  it("refuses a verified_against_uri that is not http(s)", async () => {
+    for (const uri of ["javascript:alert(1)", "ftp://ngx.test/x", "ngx.test/directory"]) {
+      const e = await expectSqlError(verify({ uri }));
+      expect(e.code).toBe("23514");
+    }
+  });
+
+  it("refuses a retrieval time in the future", async () => {
+    const e = await expectSqlError(verify({ retrievedAt: "2999-01-01T00:00:00Z" }));
+    expect(e.code).toBe("23514");
+  });
+
+  it("refuses an actor who may not enter figures", async () => {
+    const editor = await createUser(db, { staff: ["editor"] });
+    for (const who of [reader, editor]) {
+      const e = await expectSqlError(verify({ actor: who }));
+      expect(e.code).toBe("42501");
+    }
+  });
+
+  it("refuses an instrument that does not exist", async () => {
+    const e = await expectSqlError(verify({ instrument: "00000000-0000-0000-0000-000000000000" }));
+    expect(e.code).toBe("23503");
+  });
+});
+
+describe("self-verification", () => {
+  it("flags it against the earliest profile version's author, not the latest", async () => {
+    const { company, instrument } = await makeCompany("Authorco Plc", "authorco", "AUTHCO", both);
+    // A later edit by somebody else must not launder the flag.
+    await db.query(
+      `select public.upsert_company_profile(
+         $1, 'Authorco Holdings Plc', 'authorco', 'listed', $2, null, null, null, null, null, null, 'AUTHCO', 'later edit'
+       )`,
+      [analyst, company],
+    );
+    const { rows } = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.company_profile_versions where company_id = $1",
+      [company],
+    );
+    expect(rows[0].n).toBe(2);
+
+    await db.query("begin");
+    await verify({ instrument, actor: both });
+    expect((await row(instrument)).verification_self_approved).toBe(true);
+    await db.query("rollback");
+
+    await db.query("begin");
+    await verify({ instrument, actor: admin });
+    expect((await row(instrument)).verification_self_approved).toBe(false);
+    await db.query("rollback");
+  });
+
+  it("flags it when that author is unknown", async () => {
+    const departed = await createUser(db, { staff: ["analyst"] });
+    const { company, instrument } = await makeCompany("Ghostco Plc", "ghostco", "GHOSTC", departed);
+    await db.query("begin");
+    await db.query("delete from public.platform_staff where user_id = $1", [departed]);
+    await db.query("delete from auth.users where id = $1", [departed]);
+    const { rows } = await db.query<{ changed_by: string | null }>(
+      "select changed_by from public.company_profile_versions where company_id = $1 order by version limit 1",
+      [company],
+    );
+    expect(rows[0].changed_by).toBeNull();
+    await verify({ instrument, actor: admin });
+    expect((await row(instrument)).verification_self_approved).toBe(true);
+    await db.query("rollback");
+  });
+
+  it("is refused when review.require_two_person is on", async () => {
+    const { instrument } = await makeCompany("Soloco Plc", "soloco", "SOLOCO", both);
+    await db.query("update public.platform_settings set value = 'true'::jsonb where key = 'review.require_two_person'");
+    try {
+      const e = await expectSqlError(verify({ instrument, actor: both }));
+      expect(e.code).toBe("42501");
+      await verify({ instrument, actor: admin });
+    } finally {
+      await db.query("update public.platform_settings set value = 'false'::jsonb where key = 'review.require_two_person'");
+    }
+  });
+});
+
+describe("the record", () => {
+  it("writes an audit_logs row naming the instrument and company", async () => {
+    await db.query("begin");
+    await verify();
+    const { rows } = await db.query<{ details: Record<string, unknown> }>(
+      "select details from public.audit_logs where action = 'instrument.verified' order by created_at desc limit 1",
+    );
+    expect(rows[0].details.instrument_id).toBe(testcoInstrument);
+    expect(rows[0].details.company_id).toBe(testco);
+    await db.query("rollback");
+  });
+
+  it("re-verifies, overwriting the evidence and auditing the previous values", async () => {
+    await db.query("begin");
+    await verify();
+    await verify({ uri: "https://ngx.test/directory/TESTCO-2", retrievedAt: "2026-12-01T09:00:00Z" });
+    expect((await row()).verified_against_uri).toBe("https://ngx.test/directory/TESTCO-2");
+    // Both rows share one transaction timestamp, so pick by content, not order:
+    // only the second call has something to put in `previous`.
+    const { rows } = await db.query<{ details: { previous: { verified_against_uri: string } | null } }>(
+      "select details from public.audit_logs where action = 'instrument.verified' and details ->> 'instrument_id' = $1",
+      [testcoInstrument],
+    );
+    expect(rows).toHaveLength(2);
+    const replaced = rows.filter((r) => r.details.previous !== null);
+    expect(replaced).toHaveLength(1);
+    expect(replaced[0].details.previous?.verified_against_uri).toBe("https://ngx.test/directory/TESTCO");
+    await db.query("rollback");
+  });
+});
+
+describe("the approval cascade is untouched", () => {
+  it("leaves review_company's approval cascade working, with no evidence required", async () => {
+    const { company, instrument } = await makeCompany("Cascadeco Plc", "cascadeco", "CASCDE");
+    await db.query("select public.review_company($1, $2, 'approved')", [company, admin]);
+    const r = await row(instrument);
+    expect(r.review_status).toBe("approved");
+    expect(r.verified_retrieved_at).toBeNull();
+    expect(r.verified_by).toBeNull();
+  });
+
+  it("verifies an instrument that the cascade already approved", async () => {
+    const { company, instrument } = await makeCompany("Afterco Plc", "afterco", "AFTRCO");
+    await db.query("select public.review_company($1, $2, 'approved')", [company, admin]);
+    await verify({ instrument, actor: financial });
+    const r = await row(instrument);
+    expect(r.review_status).toBe("approved");
+    expect(r.verified_by).toBe(financial);
+  });
+});

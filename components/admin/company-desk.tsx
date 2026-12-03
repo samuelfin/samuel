@@ -2,12 +2,17 @@
 
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { reviewCompanyAction, saveCompanyAction, type CompanyActionState } from "@/app/admin/companies/actions";
+import {
+  reviewCompanyAction,
+  saveCompanyAction,
+  verifyInstrumentAction,
+  type CompanyActionState,
+} from "@/app/admin/companies/actions";
 // Values come from the pure validation module: this is a client component, and
 // lib/data/companies is server-only. The shapes below are type-only imports,
 // erased at compile time, so they never pull that module into the bundle.
 import { LISTING_STATUSES, LISTING_STATUS_LABELS, NGX_BOARDS, slugify } from "@/lib/companies/validation";
-import type { CompanyForDesk, SectorOption } from "@/lib/data/companies";
+import type { CompanyForDesk, InstrumentVerification, SectorOption } from "@/lib/data/companies";
 
 const EMPTY: CompanyActionState = {};
 
@@ -219,6 +224,47 @@ export function ReviewCompany({ company }: { company: CompanyForDesk }) {
           </button>
         </>
       )}
+      <Message state={state} />
+    </form>
+  );
+}
+
+export function VerifyInstrument({ verification }: { verification: InstrumentVerification }) {
+  const [state, action, pending] = useActionState(verifyInstrumentAction, EMPTY);
+
+  return (
+    <form action={action} className="auth-form">
+      <input type="hidden" name="instrumentId" value={verification.instrumentId} />
+      <p className="panel-note">
+        {verification.verifiedAt
+          ? `Verified${verification.selfVerified ? " (self-verified)" : ""}, evidence retrieved ${verification.retrievedAt ?? "at an unrecorded time"}: ${
+              verification.evidenceUri ?? `document ${verification.evidenceDocumentId}, page ${verification.evidencePage}`
+            }. Verifying again replaces this; the earlier evidence stays in the audit log.`
+          : `Not verified. ${verification.symbol ?? "This ticker"} has not been checked against the NGX directory, so no corporate action can display for it.`}
+      </p>
+      <label>
+        NGX directory page <small>Or cite a document below</small>
+        <input name="evidenceUri" type="url" maxLength={500} placeholder="https://ngxgroup.com/..." />
+      </label>
+      <label>
+        Document <small>Optional, instead of a directory page</small>
+        <input name="evidenceDocumentId" maxLength={36} placeholder="Document reference" />
+      </label>
+      <label>
+        Page <small>Required with a document</small>
+        <input name="evidencePage" type="number" min={1} />
+      </label>
+      <label>
+        When the evidence was retrieved
+        <input name="retrievedAt" type="datetime-local" required />
+      </label>
+      <label>
+        Note <small>Optional</small>
+        <input name="note" maxLength={500} />
+      </label>
+      <button type="submit" disabled={pending}>
+        {pending ? "Recording..." : verification.verifiedAt ? "Verify again" : "Record verification"}
+      </button>
       <Message state={state} />
     </form>
   );

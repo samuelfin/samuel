@@ -69,6 +69,7 @@ describe("migrations", () => {
       "202611260004_metric_window_and_parent_profit.sql",
       "202611260005_licence_before_display.sql",
       "202611270001_company_renames.sql",
+      "202612020001_instrument_verification.sql",
     ]);
   });
 });

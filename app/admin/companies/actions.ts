@@ -160,3 +160,61 @@ export async function reviewCompanyAction(
       decision === "approved" ? "Approved. It is now in the directory." : "Rejected. Readers cannot see it.",
   };
 }
+
+export async function verifyInstrumentAction(
+  _prev: CompanyActionState,
+  form: FormData,
+): Promise<CompanyActionState> {
+  // The database decides who may enter figures; this is the early, readable no.
+  const staff = await requireStaffRole(["financial_analyst"]);
+
+  const instrumentId = field(form, "instrumentId");
+  const uri = field(form, "evidenceUri");
+  const documentId = field(form, "evidenceDocumentId");
+  const pageText = field(form, "evidencePage");
+  const retrieved = field(form, "retrievedAt");
+  const note = field(form, "note");
+
+  if (!UUID.test(instrumentId)) return { error: "Choose an instrument to verify." };
+  if (!uri && !documentId) {
+    return { error: "Cite the NGX directory page, or a document, the ticker was checked against." };
+  }
+  if (uri && !/^https?:\/\//i.test(uri)) return { error: "The directory page must be an http or https address." };
+  if (documentId && !UUID.test(documentId)) return { error: "That is not a document reference." };
+  const page = pageText ? Number(pageText) : null;
+  if (documentId && (page === null || !Number.isInteger(page) || page < 1)) {
+    return { error: "Cite the page of the document." };
+  }
+  const retrievedAt = retrieved ? new Date(retrieved) : null;
+  if (!retrievedAt || Number.isNaN(retrievedAt.getTime())) {
+    return { error: "Say when the evidence was retrieved." };
+  }
+
+  const admin = createAdminClient();
+  if (!admin) return { error: "Server credentials are not configured." };
+
+  const { error } = await admin.rpc("verify_instrument", {
+    target_instrument: instrumentId,
+    actor_user: staff.userId,
+    p_verified_against_uri: uri || null,
+    p_verified_against_document_id: documentId || null,
+    p_verified_source_page: documentId ? page : null,
+    p_verified_retrieved_at: retrievedAt.toISOString(),
+    p_note: note || null,
+  });
+
+  if (error) {
+    if (error.code === "42501") {
+      if (/other than the person/i.test(error.message ?? "")) {
+        return { error: "Someone other than the person who created this instrument has to verify it." };
+      }
+      return { error: "You may not verify an instrument." };
+    }
+    if (error.code === "23514") return { error: error.message ?? "That verification cannot be recorded." };
+    if (error.code === "23503") return { error: "That instrument or document no longer exists." };
+    return { error: "The verification could not be recorded." };
+  }
+
+  revalidatePath("/admin/companies");
+  return { notice: "Verified. The evidence and your name are recorded." };
+}

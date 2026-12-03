@@ -619,3 +619,44 @@ export async function getFinancialStatements(
   void basis;
   return notConnected("companies.financials");
 }
+
+export interface InstrumentVerification {
+  instrumentId: string;
+  symbol: string | null;
+  verifiedAt: string | null;
+  selfVerified: boolean;
+  evidenceUri: string | null;
+  evidenceDocumentId: string | null;
+  evidencePage: number | null;
+  retrievedAt: string | null;
+}
+
+/**
+ * What a company's equity instrument was checked against, or null if it has no
+ * equity instrument. Unverified is a state, not an error: verifiedAt is null.
+ */
+export async function getInstrumentVerification(companyId: string): Promise<InstrumentVerification | null> {
+  await requireStaffRole(["analyst", "financial_analyst"]);
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("instruments")
+    .select(
+      "id, verified_at, verification_self_approved, verified_against_uri, verified_against_document_id, verified_source_page, verified_retrieved_at, instrument_identifiers(scheme, value, valid_to)",
+    )
+    .eq("company_id", companyId)
+    .eq("asset_class", "equity")
+    .maybeSingle();
+  if (error) reportFailure("that instrument", error);
+  if (!data) return null;
+  const idents = (data.instrument_identifiers ?? []) as Array<{ scheme: string; value: string; valid_to: string | null }>;
+  return {
+    instrumentId: data.id as string,
+    symbol: idents.find((i) => i.scheme === "ngx_symbol" && i.valid_to === null)?.value ?? null,
+    verifiedAt: (data.verified_at as string | null) ?? null,
+    selfVerified: Boolean(data.verification_self_approved),
+    evidenceUri: (data.verified_against_uri as string | null) ?? null,
+    evidenceDocumentId: (data.verified_against_document_id as string | null) ?? null,
+    evidencePage: (data.verified_source_page as number | null) ?? null,
+    retrievedAt: (data.verified_retrieved_at as string | null) ?? null,
+  };
+}

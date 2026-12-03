@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { signOut } from "@/app/auth/actions";
-import { CompanyForm, CompanyRow } from "@/components/admin/company-desk";
+import { CompanyForm, CompanyRow, VerifyInstrument } from "@/components/admin/company-desk";
 import { requireStaffRole } from "@/lib/auth/staff";
 import {
   getCompanyForDesk,
+  getInstrumentVerification,
   listCompaniesForDesk,
   listProfileVersions,
   listSectors,
@@ -41,6 +42,7 @@ export default async function CompanyDeskPage({
   const [companies, sectors] = await Promise.all([listCompaniesForDesk(), listSectors()]);
   const editing = editId ? await getCompanyForDesk(editId) : null;
   const history = editing ? await listProfileVersions(editing.id) : [];
+  const verification = editing ? await getInstrumentVerification(editing.id) : null;
 
   const pending = companies.filter((c) => c.reviewStatus === "pending");
   const drifted = companies.filter((c) => c.hasUnreviewedChanges);
@@ -111,6 +113,14 @@ export default async function CompanyDeskPage({
                   form rather than carrying the first one's values into the second —
                   the stale-state defect found in the editorial desk at stage 2c. */}
               <CompanyForm key={editing?.id ?? "new"} company={editing ?? undefined} sectors={sectors} />
+              {editing && verification ? (
+                <>
+                  <div className="admin-panel-heading">
+                    <div><span>VERIFY</span><h2>Check the ticker</h2></div>
+                  </div>
+                  <VerifyInstrument key={verification.instrumentId} verification={verification} />
+                </>
+              ) : null}
             </section>
 
             <section className="admin-panel">
