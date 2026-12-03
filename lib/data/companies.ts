@@ -486,9 +486,17 @@ function withReviewState(row: CompanyRow, version: number): CompanyForDesk {
   };
 }
 
-/** One company for the edit form, whatever its review state. */
+/**
+ * One company for the desk, whatever its review state.
+ *
+ * A financial analyst is admitted because verifying an instrument's identity
+ * requires opening the company it belongs to, and `may_enter_figures` — the
+ * database's own test for that act — admits `financial_analyst` and platform
+ * admins, not `analyst`. A staff read of a company row is what the financials
+ * desk already does. Writing the profile, and its history, stay with `analyst`.
+ */
 export async function getCompanyForDesk(id: string): Promise<CompanyForDesk | null> {
-  await requireStaffRole(["analyst"]);
+  await requireStaffRole(["analyst", "financial_analyst"]);
   const supabase = await createClient();
 
   const { data, error } = await supabase.from("companies").select(DESK_COLUMNS).eq("id", id).maybeSingle();

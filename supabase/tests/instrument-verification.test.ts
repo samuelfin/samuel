@@ -344,6 +344,51 @@ describe("who authored the identity", () => {
     }
   });
 
+  /**
+   * "No symbol-bearing version" and "a symbol-bearing version whose author has
+   * been deleted" are different facts. Falling back to the company's own author
+   * in the second case would let a third person verify and be recorded as
+   * independent of an identity whose author nobody can name.
+   */
+  it("flags it when the person who added the ticker has been deleted", async () => {
+    const departed = await createUser(db, { staff: ["analyst"] });
+    const { rows } = await db.query<{ id: string }>(
+      `select public.upsert_company_profile(
+         $1, 'Partedco Plc', 'partedco', 'pre_listing', null, null, null, null, null, null, null, null, null
+       ) as id`,
+      [analyst],
+    );
+    const company = rows[0].id;
+    await db.query(
+      `select public.upsert_company_profile(
+         $1, 'Partedco Plc', 'partedco', 'listed', $2, null, null, null, null, null, null, 'PARTCO', 'ticker added'
+       )`,
+      [departed, company],
+    );
+    const inst = await db.query<{ id: string }>(
+      "select id from public.instruments where company_id = $1 and asset_class = 'equity'",
+      [company],
+    );
+    const instrument = inst.rows[0].id;
+
+    await db.query("begin");
+    await db.query("delete from public.platform_staff where user_id = $1", [departed]);
+    await db.query("delete from auth.users where id = $1", [departed]);
+    const authors = await db.query<{ version: number; changed_by: string | null; ngx_symbol: string | null }>(
+      "select version, changed_by, ngx_symbol from public.company_profile_versions where company_id = $1 order by version",
+      [company],
+    );
+    // The symbol-bearing version survives with no author; the first version still
+    // names the person who created the company.
+    expect(authors.rows[1].ngx_symbol).toBe("PARTCO");
+    expect(authors.rows[1].changed_by).toBeNull();
+    expect(authors.rows[0].changed_by).toBe(analyst);
+
+    await verify({ instrument, actor: financial });
+    expect((await row(instrument)).verification_self_approved).toBe(true);
+    await db.query("rollback");
+  });
+
   it("refuses an instrument that belongs to no company", async () => {
     const { rows } = await db.query<{ id: string }>(
       "insert into public.instruments (asset_class, name) values ('index', 'Test index') returning id",

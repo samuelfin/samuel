@@ -107,6 +107,7 @@ declare
   doc_status text;
   doc_licence text;
   first_author uuid;
+  symbol_recorded boolean;
   self_flag boolean;
   clean_uri text := nullif(btrim(coalesce(p_verified_against_uri, '')), '');
   clean_note text := nullif(btrim(coalesce(p_note, '')), '');
@@ -175,12 +176,23 @@ begin
   -- Unknown authorship counts as self-verification — if that account has been
   -- deleted the foreign key has nulled it, and reading "someone independent
   -- checked this" out of a null asserts a second pair of eyes nobody can show.
-  select changed_by into first_author
-    from public.company_profile_versions
-   where company_id = inst.company_id and ngx_symbol is not null
-   order by version asc limit 1;
-  if first_author is null then
-    -- No version ever carried a symbol: fall back to the company's own author.
+  -- "No version ever carried a symbol" and "the version that carried it has no
+  -- author left" are different facts, and collapsing them would read the
+  -- company's author in the second case — letting a third person verify and be
+  -- recorded as independent of an identity whose author nobody can name. So the
+  -- row is found first, and its null author is kept as the answer.
+  select exists (
+    select 1 from public.company_profile_versions
+     where company_id = inst.company_id and ngx_symbol is not null
+  ) into symbol_recorded;
+
+  if symbol_recorded then
+    select changed_by into first_author
+      from public.company_profile_versions
+     where company_id = inst.company_id and ngx_symbol is not null
+     order by version asc limit 1;
+  else
+    -- The identity has never carried a symbol: fall back to the company's author.
     select changed_by into first_author
       from public.company_profile_versions
      where company_id = inst.company_id

@@ -52,7 +52,10 @@ export default async function CompanyDeskPage({
 
   const [companies, sectors] = await Promise.all([listCompaniesForDesk(), listSectors()]);
   const editing = editId ? await getCompanyForDesk(editId) : null;
-  const history = editing ? await listProfileVersions(editing.id) : [];
+  // listProfileVersions stays with the role that writes profiles, so it is read
+  // only for a viewer who may edit; a financial analyst opening a company to
+  // verify its ticker would otherwise be redirected off the page.
+  const history = editing && mayEdit ? await listProfileVersions(editing.id) : [];
   const verification = editing ? await getInstrumentVerification(editing.id) : null;
   // Scoped to this company and to market-wide bulletins — an NGX change-of-name
   // notice belongs to no single issuer. Only read for somebody who may cite one:
