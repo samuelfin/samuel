@@ -70,6 +70,7 @@ describe("migrations", () => {
       "202611260005_licence_before_display.sql",
       "202611270001_company_renames.sql",
       "202612020001_instrument_verification.sql",
+      "202612020002_corporate_actions.sql",
     ]);
   });
 });
