@@ -651,4 +651,128 @@ describe("record_corporate_action", () => {
       await db.query("rollback");
     }
   });
+
+  it("maps each of the seven date names to its own column pair, with the exact date and precision", async () => {
+    await db.query("begin");
+    const id = await record({
+      p_dates: {
+        declared: { on: "2026-01-11", precision: "day" },
+        qualification: { on: "2026-02-12", precision: "month" },
+        closure: { on: "2026-03-13", precision: "year" },
+        agm: { on: "2026-04-14", precision: "day" },
+        payment: { on: "2026-05-15", precision: "month" },
+        rights_open: { on: "2026-06-16", precision: "year" },
+        rights_close: { on: "2026-07-17", precision: "day" },
+      },
+    });
+    const { rows } = await db.query<Record<string, string>>(
+      `select declared_on::text as declared_on, declared_precision,
+              qualification_on::text as qualification_on, qualification_precision,
+              closure_on::text as closure_on, closure_precision,
+              agm_on::text as agm_on, agm_precision,
+              payment_on::text as payment_on, payment_precision,
+              rights_open_on::text as rights_open_on, rights_open_precision,
+              rights_close_on::text as rights_close_on, rights_close_precision
+         from public.corporate_actions where id = $1`,
+      [id],
+    );
+    expect(rows[0]).toEqual({
+      declared_on: "2026-01-11",
+      declared_precision: "day",
+      qualification_on: "2026-02-12",
+      qualification_precision: "month",
+      closure_on: "2026-03-13",
+      closure_precision: "year",
+      agm_on: "2026-04-14",
+      agm_precision: "day",
+      payment_on: "2026-05-15",
+      payment_precision: "month",
+      rights_open_on: "2026-06-16",
+      rights_open_precision: "year",
+      rights_close_on: "2026-07-17",
+      rights_close_precision: "day",
+    });
+    await db.query("rollback");
+  });
+
+  it("derives the earliest of a document's source records, not the latest", async () => {
+    await db.query("begin");
+    const doc = await makeDocument(testco);
+    const earlier = await db.query<{ id: string }>(
+      `insert into public.source_records (dataset_id, document_id, retrieved_at, content_sha256, source_uri)
+       values ('companies.documents', $1, now() - interval '2 days', $2, 'https://issuer.test/earlier') returning id`,
+      [doc, sha256("earlier-record")],
+    );
+    await db.query(
+      `insert into public.source_records (dataset_id, document_id, retrieved_at, content_sha256, source_uri)
+       values ('companies.documents', $1, now() + interval '2 days', $2, 'https://issuer.test/later')`,
+      [doc, sha256("later-record")],
+    );
+    const count = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.source_records where document_id = $1",
+      [doc],
+    );
+    expect(count.rows[0].n).toBe(3);
+    const row = await rowOf(await record({ p_document_id: doc }));
+    expect(row.source_record_id).toBe(earlier.rows[0].id);
+    await db.query("rollback");
+  });
+
+  it("says plainly when a cited document or announcement does not exist", async () => {
+    await refusedRecord({ p_document_id: randomUUID() }, "23503", "No such document");
+    await refusedRecord({ p_document_id: null, p_source_page: null, p_announcement_id: randomUUID() }, "23503", "No such announcement");
+  });
+
+  it("names the problem in a sentence, before the table's CHECKs would, for each reachable shape error", async () => {
+    const split = { p_action_type: "share_split", p_dividend_kind: null, p_period_type: null, p_period_end: null, p_currency: null, p_gross_per_share: null, p_ratio_new: 1, p_ratio_per_existing: 2 };
+    const cases: Array<[Args, string]> = [
+      [{ p_action_type: "stock_swap" }, "Unknown action type"],
+      [{ p_dividend_kind: null }, "needs a dividend kind"],
+      [{ p_dividend_kind: "quarterly" }, "dividend kind must be"],
+      [{ ...split, p_dividend_kind: "final" }, "Only a cash dividend has a dividend kind"],
+      [{ p_period_type: "FY", p_period_end: null }, "needs both its type and its end date"],
+      [{ p_period_type: "XX" }, "period type must be"],
+      [{ p_period_type: null, p_period_end: null }, "needs the period it relates to"],
+      [{ ...split, p_period_type: "FY", p_period_end: "2025-12-31" }, "does not relate to a period"],
+      [{ ...split, p_ratio_per_existing: null }, "needs both ratio numbers"],
+      [{ ...split, p_ratio_new: 0 }, "must be positive"],
+      [{ p_ratio_new: 1, p_ratio_per_existing: 4 }, "carries no ratio"],
+      [{ ...split, p_gross_per_share: 1, p_currency: "NGN" }, "carries no dividend money"],
+      [{ p_subscription_price: 5 }, "belongs to a rights issue"],
+      [{ p_gross_per_share: 0 }, "greater than zero"],
+      [{ p_wht_rate: 1.5 }, "fraction between 0 and 1"],
+      [{ p_currency: null }, "needs a currency"],
+      [{ p_currency: "ng" }, "three-letter"],
+      [{ p_source_page: null }, "page"],
+      [{ p_source_page: 0 }, "page"],
+      [{ p_note: "x" }, "note must be"],
+    ];
+    for (const [over, fragment] of cases) {
+      await db.query("begin");
+      const e = await expectSqlError(record(over));
+      expect(e.code, fragment).toBe("23514");
+      expect(e.message, fragment).toContain(fragment);
+      expect(e.message, fragment).not.toContain("violates check constraint");
+      await db.query("rollback");
+    }
+  });
+
+  it("records the document, announcement, source record and period in the audit entry", async () => {
+    await db.query("begin");
+    const id = await record();
+    const src = await rowOf(id);
+    const { rows } = await db.query<{ details: Record<string, unknown> }>(
+      "select details from public.audit_logs where action = 'corporate_action.recorded' and details ->> 'corporate_action_id' = $1",
+      [id],
+    );
+    expect(rows[0].details).toMatchObject({
+      instrument_id: testcoInstrument,
+      document_id: notice,
+      announcement_id: null,
+      source_record_id: src.source_record_id,
+      period_type: "FY",
+      period_end: "2025-12-31",
+    });
+    await db.query("rollback");
+  });
 });

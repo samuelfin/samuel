@@ -7,11 +7,11 @@
 --
 -- What this migration is, and is not
 -- ----------------------------------
--- It is the table, its constraints, and who may read it. Nothing writes to it yet.
--- The recording function, the version chain and its review arrive in stages 3e.2
--- and 3e.3 and append to this file; the reader projection is 3e.4. Until then the
--- table is reachable only by the privileged role, which is how its CHECKs are
--- tested.
+-- It is the table, its constraints, who may read it, and (3e.2) the one function
+-- that records a pending row. The version chain and its review arrive in stage
+-- 3e.3 and append to this file; the reader projection is 3e.4. Writes go through
+-- record_corporate_action, called by the privileged role; the CHECKs stay as the
+-- backstop and are also tested by inserting directly.
 --
 -- Why one table, and why the shape is enforced
 -- --------------------------------------------
@@ -368,8 +368,78 @@ begin
     raise exception 'No such instrument: %', p_instrument_id using errcode = '23503';
   end if;
 
+  -- The shape of the row, said in a sentence. The table's CHECKs say the same
+  -- things as constraint names and remain as the backstop.
+  if p_action_type is null or p_action_type not in (
+    'cash_dividend', 'bonus_issue', 'rights_issue', 'share_split', 'share_consolidation'
+  ) then
+    raise exception 'Unknown action type: %', coalesce(p_action_type, 'null') using errcode = '23514';
+  end if;
+  if p_action_type = 'cash_dividend' then
+    if p_dividend_kind is null then
+      raise exception 'A cash dividend needs a dividend kind (interim, final or special)' using errcode = '23514';
+    end if;
+    if p_dividend_kind not in ('interim', 'final', 'special') then
+      raise exception 'The dividend kind must be interim, final or special' using errcode = '23514';
+    end if;
+    if p_period_type is null and p_period_end is null then
+      raise exception 'A cash dividend needs the period it relates to'
+        using errcode = '23514';
+    end if;
+    if p_ratio_new is not null or p_ratio_per_existing is not null then
+      raise exception 'A cash dividend carries no ratio' using errcode = '23514';
+    end if;
+  else
+    if p_dividend_kind is not null then
+      raise exception 'Only a cash dividend has a dividend kind' using errcode = '23514';
+    end if;
+    if p_ratio_new is null or p_ratio_per_existing is null then
+      raise exception 'A % needs both ratio numbers', replace(p_action_type, '_', ' ') using errcode = '23514';
+    end if;
+    if p_gross_per_share is not null or p_wht_rate is not null or p_net_per_share_reported is not null then
+      raise exception 'A % carries no dividend money', replace(p_action_type, '_', ' ') using errcode = '23514';
+    end if;
+    if p_action_type in ('share_split', 'share_consolidation') and (p_period_type is not null or p_period_end is not null) then
+      raise exception 'A % does not relate to a period', replace(p_action_type, '_', ' ') using errcode = '23514';
+    end if;
+  end if;
+  if (p_period_type is null) <> (p_period_end is null) then
+    raise exception 'A period needs both its type and its end date' using errcode = '23514';
+  end if;
+  if p_period_type is not null and p_period_type not in ('FY', 'H1', 'Q1', 'Q2', 'Q3', 'Q4', '9M') then
+    raise exception 'The period type must be one of FY, H1, Q1, Q2, Q3, Q4 or 9M' using errcode = '23514';
+  end if;
+  if p_ratio_new <= 0 or p_ratio_per_existing <= 0 then
+    raise exception 'Ratio numbers must be positive whole numbers' using errcode = '23514';
+  end if;
+  if p_subscription_price is not null and p_action_type <> 'rights_issue' then
+    raise exception 'A subscription price belongs to a rights issue only' using errcode = '23514';
+  end if;
+  if p_gross_per_share <= 0 or p_net_per_share_reported <= 0 or p_subscription_price <= 0 then
+    raise exception 'Amounts per share must be greater than zero' using errcode = '23514';
+  end if;
+  if p_wht_rate < 0 or p_wht_rate > 1 then
+    raise exception 'The withholding tax rate is a fraction between 0 and 1' using errcode = '23514';
+  end if;
+  if p_currency is null
+     and (p_gross_per_share is not null or p_net_per_share_reported is not null or p_subscription_price is not null) then
+    raise exception 'An amount needs a currency' using errcode = '23514';
+  end if;
+  if p_currency is not null and p_currency !~ '^[A-Z]{3}$' then
+    raise exception 'The currency must be a three-letter code in capitals' using errcode = '23514';
+  end if;
+  if clean_note is not null
+     and (char_length(clean_note) < 2 or char_length(clean_note) > 500 or clean_note ~ '[[:cntrl:]]') then
+    raise exception 'The note must be 2 to 500 characters with no control characters' using errcode = '23514';
+  end if;
+
   if p_document_id is null and p_announcement_id is null then
     raise exception 'A corporate action must cite a document or an announcement' using errcode = '23514';
+  end if;
+
+  if p_document_id is not null and (p_source_page is null or p_source_page < 1) then
+    raise exception 'Cite the page number (1 or more) of the document the action appears on'
+      using errcode = '23514';
   end if;
 
   if p_document_id is not null then
@@ -481,6 +551,11 @@ begin
       'instrument_id', p_instrument_id,
       'company_id', instrument_company,
       'action_type', p_action_type,
+      'period_type', p_period_type,
+      'period_end', p_period_end,
+      'document_id', p_document_id,
+      'announcement_id', p_announcement_id,
+      'source_record_id', source_record,
       'version', 1
     )
   );
