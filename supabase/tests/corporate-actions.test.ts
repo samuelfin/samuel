@@ -825,3 +825,98 @@ describe("a published action follows its instrument's verification", () => {
     await db.query("rollback");
   });
 });
+
+/**
+ * The gate is evidence-relative: an instrument publishes only while the symbol its
+ * verification names is still the live one. These tests write the verification
+ * columns directly, as the privileged role, to stand in for a verification that
+ * committed AFTER a symbol change. Clearing the evidence on a change cannot hide
+ * the gate's own clause from them. (PGlite runs one connection, so two
+ * overlapping transactions cannot be expressed; this reproduces the state the
+ * overlap leaves behind, not the overlap.)
+ */
+describe("a published action follows the ticker its verification names", () => {
+  async function idsSeenBy(user: string): Promise<string[]> {
+    return asUser(db, user, async () => {
+      const { rows } = await db.query<{ id: string }>("select id from public.corporate_actions");
+      return rows.map((r) => r.id);
+    });
+  }
+  async function published(id: string): Promise<boolean> {
+    const { rows } = await db.query<{ p: boolean }>("select public.corporate_action_is_published($1) as p", [id]);
+    return rows[0].p;
+  }
+  async function change(company: string, name: string, slug: string, symbol: string) {
+    await db.query(
+      `select public.upsert_company_profile(
+         $1, $2, $3, 'listed', $4, null, null, null, null, null, null, $5, 'Fictional ticker change'
+       )`,
+      [analyst, name, slug, company, symbol],
+    );
+  }
+  /** What a verification that committed late leaves behind: evidence naming `symbol`. */
+  async function lateVerification(instrument: string, symbol: string | null) {
+    await db.query(
+      `update public.instruments
+          set verified_by = $2, verified_at = now(), verification_self_approved = false,
+              verified_retrieved_at = '2026-11-30T10:00:00Z', verified_against_uri = 'https://ngx.test/directory/stale',
+              verified_symbol = $3
+        where id = $1`,
+      [instrument, financial, symbol],
+    );
+  }
+
+  it("is visible while the verified symbol is the live one, and not once the live symbol is replaced", async () => {
+    await db.query("begin");
+    const other = await makeCompany("Naming Plc", "naming", "NAME");
+    await verifyInstrument(other.instrument);
+    const id = await insert(dividend({ instrument_id: other.instrument, review_status: "approved" }));
+    expect(await published(id)).toBe(true);
+
+    await change(other.company, "Naming Plc", "naming", "NAMED");
+    // The in-flight verification commits now, naming the ticker that was just closed.
+    await lateVerification(other.instrument, "NAME");
+
+    const { rows } = await db.query<{ verified_at: string | null }>("select verified_at from public.instruments where id = $1", [other.instrument]);
+    expect(rows[0].verified_at).not.toBeNull();
+    expect(await published(id)).toBe(false);
+    expect(await idsSeenBy(reader)).not.toContain(id);
+    await db.query("rollback");
+  });
+
+  it("is visible again once the new ticker has itself been verified", async () => {
+    await db.query("begin");
+    const other = await makeCompany("Renaming Plc", "renaming", "RENM");
+    await verifyInstrument(other.instrument);
+    const id = await insert(dividend({ instrument_id: other.instrument, review_status: "approved" }));
+    await change(other.company, "Renaming Plc", "renaming", "RENMD");
+    expect(await published(id)).toBe(false);
+    await verifyInstrument(other.instrument);
+    expect(await published(id)).toBe(true);
+    await db.query("rollback");
+  });
+
+  it("publishes for an instrument verified while it carried no ticker, and stops when a first ticker is added", async () => {
+    await db.query("begin");
+    const { rows: c } = await db.query<{ id: string }>(
+      `select public.upsert_company_profile($1, 'Tickerless Plc', 'tickerless', 'unlisted') as id`,
+      [analyst],
+    );
+    const { rows: i } = await db.query<{ id: string }>(
+      "insert into public.instruments (company_id, asset_class, name, currency) values ($1, 'equity', 'Tickerless Plc', 'NGN') returning id",
+      [c[0].id],
+    );
+    await db.query("select public.review_company($1, $2, 'approved')", [c[0].id, admin]);
+    await db.query("update public.instruments set review_status = 'approved' where id = $1", [i[0].id]);
+    await verifyInstrument(i[0].id);
+    const id = await insert(dividend({ instrument_id: i[0].id, review_status: "approved" }));
+    const { rows: r } = await db.query<{ verified_symbol: string | null }>("select verified_symbol from public.instruments where id = $1", [i[0].id]);
+    expect(r[0].verified_symbol).toBeNull();
+    expect(await published(id)).toBe(true);
+
+    await change(c[0].id, "Tickerless Plc", "tickerless", "TKLS");
+    await lateVerification(i[0].id, null);
+    expect(await published(id)).toBe(false);
+    await db.query("rollback");
+  });
+});

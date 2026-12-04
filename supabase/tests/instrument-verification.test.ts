@@ -466,6 +466,7 @@ describe("verification follows the ticker", () => {
     "verified_against_document_id",
     "verified_source_page",
     "verified_retrieved_at",
+    "verified_symbol",
   ];
 
   async function changeProfile(
@@ -511,6 +512,7 @@ describe("verification follows the ticker", () => {
         verified_by: financial,
         self_approved: false,
         verified_against_uri: "https://ngx.test/directory/TESTCO",
+        verified_symbol: "TESTCO",
         note: "Checked against the directory",
       },
     });
@@ -590,6 +592,66 @@ describe("verification follows the ticker", () => {
     const after = await row();
     expect(after.verified_against_uri).toBe("https://ngx.test/directory/TESTNEW");
     expect(after.verified_at).not.toBeNull();
+    // The new evidence is stamped with the ticker it was recorded against.
+    expect(after.verified_symbol).toBe("TESTNEW");
     await db.query("rollback");
   });
 });
+
+/**
+ * The verification names the ticker it checked. Clearing the evidence when the
+ * ticker moves is not enough on its own: a verification that was in flight when
+ * the ticker moved commits afterwards, and the gate must refuse it by reading
+ * what it attests to, not by trusting the order things happened in.
+ */
+describe("verification names its ticker", () => {
+  it("records the instrument's live NGX symbol alongside the evidence", async () => {
+    await db.query("begin");
+    await verify();
+    expect((await row()).verified_symbol).toBe("TESTCO");
+    await db.query("rollback");
+  });
+
+  it("records the symbol that is live now, not the one the instrument began with", async () => {
+    await db.query("begin");
+    await db.query(
+      `select public.upsert_company_profile(
+         $1, 'Testco Holdings Plc', 'testco-holdings', 'listed', $2, null, null, null, null, null, null, 'TESTNEW', 'Fictional ticker change'
+       )`,
+      [analyst, testco],
+    );
+    await verify();
+    expect((await row()).verified_symbol).toBe("TESTNEW");
+    await db.query("rollback");
+  });
+
+  it("records no symbol, and says so, for an identity that carried no ticker when it was checked", async () => {
+    await db.query("begin");
+    const { rows: c } = await db.query<{ id: string }>(
+      `select public.upsert_company_profile($1, 'Bare Holdings Plc', 'bare-holdings', 'unlisted') as id`,
+      [analyst],
+    );
+    const { rows: i } = await db.query<{ id: string }>(
+      "insert into public.instruments (company_id, asset_class, name, currency) values ($1, 'equity', 'Bare Holdings Plc', 'NGN') returning id",
+      [c[0].id],
+    );
+    await verify({ instrument: i[0].id, uri: "https://ngx.test/directory/none" });
+    const r = await row(i[0].id);
+    expect(r.verified_at).not.toBeNull();
+    expect(r.verified_symbol).toBeNull();
+    await db.query("rollback");
+  });
+
+  it("writes the symbol it replaced into the audit row of a re-verification", async () => {
+    await db.query("begin");
+    await verify();
+    await verify({ uri: "https://ngx.test/directory/TESTCO-again" });
+    const { rows } = await db.query<{ details: { previous: Record<string, unknown> } }>(
+      "select details from public.audit_logs where action = 'instrument.verified' and details ->> 'instrument_id' = $1 and details -> 'previous' <> 'null'::jsonb",
+      [testcoInstrument],
+    );
+    expect(rows[0].details.previous.verified_symbol).toBe("TESTCO");
+    await db.query("rollback");
+  });
+});
+
