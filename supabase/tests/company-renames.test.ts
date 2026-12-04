@@ -152,6 +152,70 @@ describe("recording a rename", () => {
     expect(error.message).toMatch(/approved document/i);
   });
 
+  /**
+   * The announcement arm of the source guard read `review_status` from
+   * announcements, which call that column `status`, so a rename citing one
+   * raised 42703 instead of being validated. Every other rename test cites a
+   * document, so nothing ever walked down this arm.
+   */
+  async function publishNotice(headline: string, supersedes?: string, sourceDoc?: string): Promise<string> {
+    const source = sourceDoc ?? (await makeDocument(hbm));
+    const { rows } = await db.query<{ id: string }>(
+      `select public.publish_announcement(
+         $1, $2, 'corporate_action', $3, now() - interval '1 day',
+         null, false, $4, $5, $6
+       ) as id`,
+      [analyst, source, headline, hbm, supersedes ?? null, supersedes ? "Corrected notice" : null],
+    );
+    return rows[0].id;
+  }
+
+  it("accepts a rename resting on a published announcement", async () => {
+    const announcement = await publishNotice("Change of name notice");
+    // Rolled back, so the rename recorded here does not claim the address the
+    // later tests record theirs against.
+    await db.query("begin");
+    const id = await record({ documentId: null, sourcePage: null, announcementId: announcement });
+    const { rows } = await db.query<{ announcement_id: string }>(
+      "select announcement_id from public.company_renames where id = $1",
+      [id],
+    );
+    expect(rows[0].announcement_id).toBe(announcement);
+    await db.query("rollback");
+  });
+
+  it("refuses a rename citing a withdrawn announcement", async () => {
+    const announcement = await publishNotice("Notice later withdrawn");
+    await db.query("select public.withdraw_announcement($1, $2, 'The notice was issued in error.')", [
+      announcement,
+      analyst,
+    ]);
+    const error = await expectSqlError(
+      record({ documentId: null, sourcePage: null, announcementId: announcement }),
+    );
+    expect(error.code).toBe("23514");
+    expect(error.message).toMatch(/A rename must cite a published announcement/);
+  });
+
+  it("refuses a rename citing a superseded announcement", async () => {
+    const source = await makeDocument(hbm);
+    const first = await publishNotice("Notice with an error", undefined, source);
+    await publishNotice("Notice with the error corrected", first, source);
+    const error = await expectSqlError(
+      record({ documentId: null, sourcePage: null, announcementId: first }),
+    );
+    expect(error.code).toBe("23514");
+    expect(error.message).toMatch(/A rename must cite a published announcement/);
+  });
+
+  it("refuses a rename citing an announcement that does not exist", async () => {
+    const error = await expectSqlError(
+      record({ documentId: null, sourcePage: null, announcementId: "00000000-0000-4000-8000-000000000001" }),
+    );
+    expect(error.code).toBe("23503");
+    expect(error.message).toMatch(/No such announcement/);
+  });
+
   it("insists a cited document is cited to a page", async () => {
     const error = await expectSqlError(record({ sourcePage: null }));
     expect(error.code).toBe("23514");

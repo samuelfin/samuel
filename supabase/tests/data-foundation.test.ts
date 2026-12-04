@@ -71,6 +71,7 @@ describe("migrations", () => {
       "202611270001_company_renames.sql",
       "202612020001_instrument_verification.sql",
       "202612020002_corporate_actions.sql",
+      "202612020004_announcement_status_in_guards.sql",
     ]);
   });
 });

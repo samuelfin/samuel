@@ -1505,6 +1505,50 @@ describe("succession", () => {
     expect(error.message).toMatch(/published announcement/);
   });
 
+  it("refuses a succession citing a superseded announcement", async () => {
+    const predecessor = await makePredecessor("Superseded Notice Plc", "superseded-notice", "SPNT");
+    const source = await makeDocument(bank);
+    const { rows: first } = await db.query<{ id: string }>(
+      `select public.publish_announcement(
+         $1, $2, 'corporate_action', 'Scheme notice with an error', now() - interval '2 days',
+         null, false, $3, null, null
+       ) as id`,
+      [analyst, source, bank],
+    );
+    await db.query(
+      `select public.publish_announcement(
+         $1, $2, 'corporate_action', 'Scheme notice corrected', now() - interval '1 day',
+         null, false, $3, $4, 'Corrected notice'
+       )`,
+      [analyst, source, bank, first[0].id],
+    );
+
+    const error = await expectSqlError(
+      db.query(
+        `select public.record_company_succession(
+           $1, $2, $3, 'merger', '2021-06-01', 'month', null, null, $4, null
+         )`,
+        [financial, predecessor, bank, first[0].id],
+      ),
+    );
+    expect(error.code).toBe("23514");
+    expect(error.message).toMatch(/A succession must cite a published announcement/);
+  });
+
+  it("refuses a succession citing an announcement that does not exist", async () => {
+    const predecessor = await makePredecessor("Unknown Notice Plc", "unknown-notice", "UKNT");
+    const error = await expectSqlError(
+      db.query(
+        `select public.record_company_succession(
+           $1, $2, $3, 'merger', '2021-06-01', 'month', null, null, $4, null
+         )`,
+        [financial, predecessor, bank, "00000000-0000-4000-8000-000000000001"],
+      ),
+    );
+    expect(error.code).toBe("23503");
+    expect(error.message).toMatch(/No such announcement/);
+  });
+
   it("insists on exactly one source", async () => {
     const predecessor = await makePredecessor("Two Sources Plc", "two-sources", "TWSR");
     const document = await makeDocument(bank);
