@@ -448,3 +448,148 @@ describe("verification cannot be forged", () => {
     expect(e.message).toMatch(/instruments_verified_flag_present/);
   });
 });
+
+/**
+ * Verification attests to a ticker, and the ticker lives in instrument_identifiers,
+ * not on the instrument row. upsert_company_profile — open to an analyst, a role
+ * that may never verify anything — closes one identifier and opens another against
+ * the same instrument, so the evidence must not outlive the identity it certifies.
+ * Rule 11: after the ticker changes, a person looks again.
+ */
+describe("verification follows the ticker", () => {
+  const VERIFIED_COLUMNS = [
+    "verified_by",
+    "verified_at",
+    "verification_self_approved",
+    "verification_note",
+    "verified_against_uri",
+    "verified_against_document_id",
+    "verified_source_page",
+    "verified_retrieved_at",
+  ];
+
+  async function changeProfile(
+    company: string,
+    over: { symbol?: string | null; description?: string | null; actor?: string } = {},
+  ) {
+    await db.query(
+      `select public.upsert_company_profile(
+         $1, 'Testco Holdings Plc', 'testco-holdings', 'listed', $2, null, null, null, $3, null, null, $4, 'Fictional change'
+       )`,
+      [
+        over.actor ?? analyst,
+        company,
+        over.description === undefined ? null : over.description,
+        over.symbol === undefined ? "TESTCO" : over.symbol,
+      ],
+    );
+  }
+
+  it("clears all eight verification columns when an analyst changes the symbol, and records what was discarded", async () => {
+    await db.query("begin");
+    await verify({ note: "Checked against the directory" });
+    const before = await row();
+    expect(before.verified_at).not.toBeNull();
+
+    await changeProfile(testco, { symbol: "TESTNEW" });
+
+    const after = await row();
+    for (const col of VERIFIED_COLUMNS) expect(after[col], col).toBeNull();
+
+    const { rows } = await db.query<{ actor_user_id: string; details: Record<string, unknown> }>(
+      "select actor_user_id, details from public.audit_logs where action = 'instrument.verification_cleared' and details ->> 'instrument_id' = $1",
+      [testcoInstrument],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].actor_user_id).toBe(analyst);
+    expect(rows[0].details).toMatchObject({
+      instrument_id: testcoInstrument,
+      company_id: testco,
+      old_symbol: "TESTCO",
+      new_symbol: "TESTNEW",
+      discarded: {
+        verified_by: financial,
+        self_approved: false,
+        verified_against_uri: "https://ngx.test/directory/TESTCO",
+        note: "Checked against the directory",
+      },
+    });
+    expect((rows[0].details.discarded as Record<string, unknown>).verified_at).toBeTruthy();
+    expect((rows[0].details.discarded as Record<string, unknown>).verified_retrieved_at).toBeTruthy();
+    await db.query("rollback");
+  });
+
+  it("keeps the verification when something other than the symbol changes", async () => {
+    await db.query("begin");
+    await verify();
+    await changeProfile(testco, { description: "A fictional description, edited." });
+    const after = await row();
+    expect(after.verified_at).not.toBeNull();
+    expect(after.verified_by).toBe(financial);
+    expect(after.verified_against_uri).toBe("https://ngx.test/directory/TESTCO");
+    const { rows } = await db.query(
+      "select 1 from public.audit_logs where action = 'instrument.verification_cleared' and details ->> 'instrument_id' = $1",
+      [testcoInstrument],
+    );
+    expect(rows).toHaveLength(0);
+    await db.query("rollback");
+  });
+
+  it("leaves a never-verified instrument alone when its symbol changes, and writes no clearing row", async () => {
+    await db.query("begin");
+    await changeProfile(testco, { symbol: "TESTNEW" });
+    const { rows } = await db.query(
+      "select 1 from public.audit_logs where action = 'instrument.verification_cleared' and details ->> 'instrument_id' = $1",
+      [testcoInstrument],
+    );
+    expect(rows).toHaveLength(0);
+    await db.query("rollback");
+  });
+
+  it("clears a verification recorded before any symbol existed when the first symbol is set", async () => {
+    await db.query("begin");
+    // An instrument with no ticker at all. upsert_company_profile never makes one,
+    // so it is built directly, as the privileged role.
+    const { rows: c } = await db.query<{ id: string }>(
+      `select public.upsert_company_profile($1, 'Notick Holdings Plc', 'notick-holdings', 'unlisted') as id`,
+      [analyst],
+    );
+    const { rows: i } = await db.query<{ id: string }>(
+      "insert into public.instruments (company_id, asset_class, name, currency) values ($1, 'equity', 'Notick Holdings Plc', 'NGN') returning id",
+      [c[0].id],
+    );
+    await db.query(
+      `update public.instruments set verified_at = now(), verified_by = $2, verification_self_approved = false,
+              verified_retrieved_at = now(), verified_against_uri = 'https://ngx.test/directory/none'
+        where id = $1`,
+      [i[0].id, financial],
+    );
+    await db.query(
+      `select public.upsert_company_profile(
+         $1, 'Notick Holdings Plc', 'notick-holdings', 'listed', $2, null, null, null, null, null, null, 'NOTICK', 'First ticker'
+       )`,
+      [analyst, c[0].id],
+    );
+    const after = await row(i[0].id);
+    for (const col of VERIFIED_COLUMNS) expect(after[col], col).toBeNull();
+    const log = await db.query<{ details: Record<string, unknown> }>(
+      "select details from public.audit_logs where action = 'instrument.verification_cleared' and details ->> 'instrument_id' = $1",
+      [i[0].id],
+    );
+    expect(log.rows).toHaveLength(1);
+    expect(log.rows[0].details.old_symbol).toBeNull();
+    expect(log.rows[0].details.new_symbol).toBe("NOTICK");
+    await db.query("rollback");
+  });
+
+  it("can be verified again after the clearing, and the new evidence stands", async () => {
+    await db.query("begin");
+    await verify();
+    await changeProfile(testco, { symbol: "TESTNEW" });
+    await verify({ uri: "https://ngx.test/directory/TESTNEW" });
+    const after = await row();
+    expect(after.verified_against_uri).toBe("https://ngx.test/directory/TESTNEW");
+    expect(after.verified_at).not.toBeNull();
+    await db.query("rollback");
+  });
+});

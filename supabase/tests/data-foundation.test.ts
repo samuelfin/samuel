@@ -72,6 +72,7 @@ describe("migrations", () => {
       "202612020001_instrument_verification.sql",
       "202612020002_corporate_actions.sql",
       "202612020004_announcement_status_in_guards.sql",
+      "202612020005_verification_follows_the_ticker.sql",
     ]);
   });
 });

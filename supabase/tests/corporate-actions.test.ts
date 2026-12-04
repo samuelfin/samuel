@@ -776,3 +776,52 @@ describe("record_corporate_action", () => {
     await db.query("rollback");
   });
 });
+
+/**
+ * The finding's own exploit path. An analyst may change a ticker but never verify
+ * one; the verification must not survive the change, and the gate must read the
+ * column the constraints actually pin.
+ */
+describe("a published action follows its instrument's verification", () => {
+  async function idsSeenBy(user: string): Promise<string[]> {
+    return asUser(db, user, async () => {
+      const { rows } = await db.query<{ id: string }>("select id from public.corporate_actions");
+      return rows.map((r) => r.id);
+    });
+  }
+
+  it("stops being visible when an analyst changes the instrument's symbol", async () => {
+    await db.query("begin");
+    const other = await makeCompany("Moving Ticker Plc", "moving-ticker", "MOVE");
+    await verifyInstrument(other.instrument);
+    const id = await insert(dividend({ instrument_id: other.instrument, review_status: "approved" }));
+    expect(await idsSeenBy(reader)).toContain(id);
+
+    await db.query(
+      `select public.upsert_company_profile(
+         $1, 'Moving Ticker Plc', 'moving-ticker', 'listed', $2, null, null, null, null, null, null, 'MOVED', 'Fictional ticker change'
+       )`,
+      [analyst, other.company],
+    );
+
+    expect(await idsSeenBy(reader)).not.toContain(id);
+    const { rows } = await db.query<{ p: boolean }>("select public.corporate_action_is_published($1) as p", [id]);
+    expect(rows[0].p).toBe(false);
+    await db.query("rollback");
+  });
+
+  it("does not publish a row carrying retrieval evidence but no verification", async () => {
+    await db.query("begin");
+    const other = await makeCompany("Half Verified Plc", "half-verified", "HALF");
+    // The shape instruments_verified_needs_evidence permits: it keys off verified_at.
+    await db.query(
+      "update public.instruments set verified_retrieved_at = now(), verified_against_uri = 'https://ngx.test/x' where id = $1",
+      [other.instrument],
+    );
+    const id = await insert(dividend({ instrument_id: other.instrument, review_status: "approved" }));
+    const { rows } = await db.query<{ p: boolean }>("select public.corporate_action_is_published($1) as p", [id]);
+    expect(rows[0].p).toBe(false);
+    expect(await idsSeenBy(reader)).not.toContain(id);
+    await db.query("rollback");
+  });
+});
