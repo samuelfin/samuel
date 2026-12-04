@@ -315,6 +315,9 @@ describe("version chain", () => {
   it("refuses a version that supersedes a pending or rejected version");
   // design §6.9: five columns are immutable across a chain
   it("refuses a version changing instrument_id, action_type, dividend_kind, period_type or period_end, even when declared");
+  // owner change 1: one live successor per version
+  it("refuses a second pending supersede of the same version");
+  it("accepts a new supersede once the first was rejected");
 });
 
 describe("the declared diff", () => {
@@ -323,6 +326,18 @@ describe("the declared diff", () => {
   it("refuses a version declaring {payment_on} that also changes gross_per_share");
   it("refuses a version declaring {gross_per_share} that changes nothing");
   it("accepts a declared gross_per_share correction with a reason that says so");
+  // owner change 3: the exclusion list, spelled out and column-by-column
+  it("refuses an unknown column name in changed_fields, naming it");
+  it("requires declaring payment_on_precision when only the precision changes");
+  it("accepts a version citing a different document without declaring provenance");
+  it("refuses a version whose newly cited document is unapproved or unlicensed");
+});
+
+describe("one live successor", () => {
+  // owner change 2: approval locks and re-checks the predecessor
+  it("refuses approval when the superseded version was withdrawn in the meantime");
+  it("refuses withdrawing a version that has a pending successor, naming the successor");
+  it("allows the withdrawal once that successor is rejected");
 });
 
 describe("review and withdrawal", () => {
@@ -341,6 +356,18 @@ describe("review and withdrawal", () => {
   it("refuses every other transition");
   it("refuses a direct update or delete on an approved row");
   it("writes an audit row for each of approve, reject and withdraw");
+  // owner change 4: the transition table is complete, and the grant backs the trigger
+  it("treats superseded as terminal: nothing moves out of it");
+  it("treats rejected and withdrawn as terminal");
+  it("refuses a signed-in staff user setting review_status by a plain UPDATE");
+  // owner addition A: no row is born approved, whoever inserts it
+  it("refuses a direct insert by authenticated, on privilege, before any trigger");
+  it("refuses a privileged insert of an approved row, with a sentence");
+  it("refuses a privileged insert carrying reviewed_by, withdrawn_at or a true self-approval flag");
+  // owner change 5: the act can be rebuilt from the audit row
+  it("records from-status, to-status, the reason and review_self_approved on review");
+  it("records the superseded version's id on the audit row when approval moves it");
+  it("records from-status, to-status and the reason on withdrawal");
 });
 ```
 
@@ -351,18 +378,54 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-Three pieces in the Task 1 migration:
+Five pieces in the Task 1 migration:
 
-1. `guard_corporate_action_diff()` — `before insert` when `supersedes_id is not null`: load the superseded row, compute the differing fields by comparing `to_jsonb(new)` to `to_jsonb(old)` minus the chain and review columns, and raise when that set differs from `new.changed_fields` in either direction. Name the offending fields in the message.
-2. `guard_corporate_action_row()` — `before update or delete`: refuse DELETE; refuse any change outside the review/withdrawal columns; permit only the transitions of design §6.4. A dedicated guard, not a widening of `guard_versioned_row`, which three 3c tables depend on.
-3. Lift the Task 2 `not implemented` branch: a superseding insert inherits `root_action_id`, takes `version = old.version + 1`, requires the superseded row to be `approved`, and **requires `instrument_id`, `action_type`, `dividend_kind`, `period_type` and `period_end` to match it** — the check `record_statement` makes on its own chain, for the same reason: a different event is recorded as one, not declared into an existing chain. `review_corporate_action` approves or rejects, sets `review_self_approved` from `recorded_by`, honours `review.require_two_person`, and on approval moves the superseded version to `superseded` in the same statement. `withdraw_corporate_action` takes `may_enter_figures`, requires a reason, refuses a pending row, sets `withdrawn_by/at/reason` and `review_status = 'withdrawn'`, and when `review.require_two_person` is on refuses a withdrawer who recorded or approved the action — review's treatment, not entry's, because withdrawing a published dividend is the most destructive act on this surface.
+1. **`guard_corporate_action_diff()`** — `before insert` when `supersedes_id is not null`: load the superseded row, compute the differing fields, and raise when that set differs from `new.changed_fields` in either direction, naming the offending fields.
+
+   **The exclusion list is a named constant in the migration, not an inline expression**, and the comparison is **column by column with `IS DISTINCT FROM`** — never jsonb text equality, which would make `1.50` and `1.5` differ and a null-versus-missing key indistinguishable.
+
+   Excluded: `id`, `root_action_id`, `version`, `supersedes_id`, `changed_fields`, `correction_reason`, every `review_*` column, `recorded_by`, the recorded/created/updated timestamps, and every `withdrawn_*` / `withdrawal_*` column.
+
+   **Provenance is excluded too, as a recorded decision** — `document_id`, `source_page`, `announcement_id`, `source_record_id` are neither declarable nor compared, because a correction normally cites the *new* notice, so declaring the citation as a "change" would make every genuine correction fail. In exchange, a new version's cited source is validated exactly as 3e.2 validates a first version's: approved document with a page and a licence that is not `unverified`, or a published announcement. State this reasoning in the migration header.
+
+   `changed_fields` must contain **only known column names**; an unknown name is refused with a sentence naming it. A date's `_on` and `_precision` are **separate columns**: changing either requires declaring that column by name.
+
+2. **`guard_corporate_action_row()`** — `before update or delete`: refuse DELETE; refuse any change outside the review/withdrawal columns; permit only the transitions of design §6.4, with `superseded`, `rejected` and `withdrawn` all **terminal** — nothing moves out of any of them. A dedicated guard, not a widening of `guard_versioned_row`, which three 3c tables depend on.
+
+   **The grant backs the trigger, not the other way round:** confirm `authenticated` holds no `update` or `delete` privilege on `public.corporate_actions`, and no `update` RLS policy exists, so a plain PostgREST `UPDATE` of `review_status` fails on privilege before the trigger is even reached. Approval then only ever happens through `review_corporate_action`, which is the only thing that records `review_self_approved` (rules 9 and 11).
+
+3. **One live successor per version:** a partial unique index on `(supersedes_id) where review_status <> 'rejected'`. Without it, two pending corrections of v1 can both be approved and the chain forks — and the §6.3 per-field provenance walk would then have two heads with no way to choose.
+
+   **`guard_corporate_action_born_pending()` — `before insert`, on EVERY insert**, not only when `supersedes_id` is set. A new row must be `pending`, with every `review_*`, `withdrawn_*` and `withdrawal_*` column null and `review_self_approved` false. Rule 11: no row is born approved, whoever inserts it. The privilege half of this is **already true and only needs confirming and testing** — `202612020002:229-230` revokes all from `anon` and `authenticated` then grants `authenticated` `select` alone, so a PostgREST insert fails on privilege before any trigger runs. The guard is what stops the **privileged** role from inserting an approved row directly.
+4. **Lift the Task 2 `not implemented` branch:** a superseding insert inherits `root_action_id`, takes `version = old.version + 1`, requires the superseded row to be `approved`, and **requires `instrument_id`, `action_type`, `dividend_kind`, `period_type` and `period_end` to match it** — the check `record_statement` makes on its own chain, for the same reason: a different event is recorded as one, not declared into an existing chain.
+
+5. **Review and withdrawal, each re-checking the other's work.**
+
+   `review_corporate_action` approves or rejects, sets `review_self_approved` from `recorded_by` (unknown recorder counts as self), and honours `review.require_two_person`. On approval it selects the superseded row **`FOR UPDATE`** and **refuses unless that row is still `approved`** — it may have been withdrawn between the correction being recorded and being reviewed, and approving into a withdrawn predecessor would leave a chain whose head supersedes something no longer published. It then moves the predecessor to `superseded` in the same statement.
+
+   `withdraw_corporate_action` takes `may_enter_figures`, requires a reason, refuses a pending row, and **refuses a version that has a pending successor**, with a sentence naming that successor and saying to reject it first — otherwise the successor's later approval would resurrect a withdrawn chain. Under `review.require_two_person` it also refuses a withdrawer who recorded or approved the action: review's treatment, not entry's, because withdrawing a published dividend is the most destructive act on this surface.
+
+   **Both audit rows carry enough to rebuild the act** (the 3e.2 standard): the from-status, the to-status, the reason, `review_self_approved`, and — when approval moves a predecessor — that predecessor's version id.
 
 - [ ] **Step 4: Run to verify they pass**
 
 Run: `npx vitest run supabase/tests/corporate-actions.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Prove every guard by mutation**
+
+Each mutation applied alone, the suite run, **the failing test named and the command and its output quoted**, then the migration restored and the suite re-run clean. Required mutations, at minimum:
+
+- each transition in the table, loosened one at a time;
+- the diff in both directions — **add a `review_*` column to the comparison** (the approval tests must fail) and **drop a figure column from the comparison** (the "`{payment_on}` that also moves gross" test must fail);
+- drop the partial unique index (the second-pending-supersede test must fail);
+- remove the `FOR UPDATE` predecessor re-check (the withdrawn-meanwhile test must fail);
+- remove the pending-successor check in withdrawal (its test must fail);
+- drop `guard_corporate_action_born_pending` (the privileged-insert-of-an-approved-row test must fail).
+
+**Record this known limit in the migration header, as a limit rather than a gap.** The privileged role can still drive a legal transition — `pending → approved` — by direct UPDATE, bypassing `review_corporate_action` and therefore its self-approval recording. A trigger cannot tell its callers apart, so this is **accepted as trust in the service role, not enforced**. Phase 5's entitlements layer is where it gets revisited. Write it down; do not build around it now.
+
+- [ ] **Step 6: Commit**
 
 ```bash
 git add -u && git commit -m "Stage 3e.3: versions declare what they change; review, withdrawal, guards"
