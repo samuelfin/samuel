@@ -74,6 +74,7 @@ describe("migrations", () => {
       "202612020004_announcement_status_in_guards.sql",
       "202612020005_verification_follows_the_ticker.sql",
       "202612020006_verification_names_its_ticker.sql",
+      "202612020007_the_verifier_names_the_ticker.sql",
     ]);
   });
 });

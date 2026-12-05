@@ -172,6 +172,7 @@ export async function verifyInstrumentAction(
   // catches it — and the retrieval time is read as market time, not the server's.
   const checked = validateInstrumentVerification({
     instrumentId: field(form, "instrumentId"),
+    observedSymbol: field(form, "observedSymbol"),
     evidenceUri: field(form, "evidenceUri"),
     evidenceDocumentId: field(form, "evidenceDocumentId"),
     evidencePage: field(form, "evidencePage"),
@@ -186,6 +187,7 @@ export async function verifyInstrumentAction(
   const { error } = await admin.rpc("verify_instrument", {
     target_instrument: checked.instrumentId,
     actor_user: staff.userId,
+    p_observed_symbol: checked.observedSymbol,
     p_verified_against_uri: checked.evidenceUri,
     p_verified_against_document_id: checked.evidenceDocumentId,
     p_verified_source_page: checked.evidencePage,

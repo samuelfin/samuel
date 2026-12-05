@@ -5,6 +5,7 @@ import { requireStaffRole } from "@/lib/auth/staff";
 import { createClient } from "@/lib/supabase/server";
 import { notConnected } from "@/lib/providers/registry";
 import type { ListingStatus } from "@/lib/companies/validation";
+import { verificationIsCurrent } from "@/lib/companies/verification";
 import type { DataResult, Observation, ReportingPeriod } from "@/lib/market-data/types";
 
 /**
@@ -649,7 +650,7 @@ export async function getInstrumentVerification(companyId: string): Promise<Inst
   const { data, error } = await supabase
     .from("instruments")
     .select(
-      "id, verified_at, verification_self_approved, verified_against_uri, verified_against_document_id, verified_source_page, verified_retrieved_at, instrument_identifiers(scheme, value, valid_to)",
+      "id, verified_at, verification_self_approved, verified_against_uri, verified_against_document_id, verified_source_page, verified_retrieved_at, verified_symbol, instrument_identifiers(scheme, value, valid_to)",
     )
     .eq("company_id", companyId)
     .eq("asset_class", "equity")
@@ -657,10 +658,16 @@ export async function getInstrumentVerification(companyId: string): Promise<Inst
   if (error) reportFailure("that instrument", error);
   if (!data) return null;
   const idents = (data.instrument_identifiers ?? []) as Array<{ scheme: string; value: string; valid_to: string | null }>;
+  const symbol = idents.find((i) => i.scheme === "ngx_symbol" && i.valid_to === null)?.value ?? null;
+  const recordedAt = (data.verified_at as string | null) ?? null;
   return {
     instrumentId: data.id as string,
-    symbol: idents.find((i) => i.scheme === "ngx_symbol" && i.valid_to === null)?.value ?? null,
-    verifiedAt: (data.verified_at as string | null) ?? null,
+    symbol,
+    // Reported only while the ticker the verifier named is still the live one, so
+    // the desk agrees with the publish gate. A read; nothing is written here.
+    verifiedAt: verificationIsCurrent(recordedAt, (data.verified_symbol as string | null) ?? null, symbol)
+      ? recordedAt
+      : null,
     selfVerified: Boolean(data.verification_self_approved),
     evidenceUri: (data.verified_against_uri as string | null) ?? null,
     evidenceDocumentId: (data.verified_against_document_id as string | null) ?? null,

@@ -285,6 +285,10 @@ export function VerifyInstrument({
           : ""}
       </p>
       <label>
+        Ticker shown on the page <small>The ticker as the page you are citing prints it, not the one you expect. Leave blank only if the page shows none.</small>
+        <input name="observedSymbol" maxLength={15} autoComplete="off" />
+      </label>
+      <label>
         NGX directory page <small>Or cite a document below</small>
         <input name="evidenceUri" type="url" maxLength={500} placeholder="https://ngxgroup.com/..." />
       </label>

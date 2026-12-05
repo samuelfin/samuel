@@ -308,10 +308,40 @@ describe("validateInstrumentVerification", () => {
     return {
       instrumentId: INSTRUMENT,
       evidenceUri: "https://ngx.test/directory/EXCEM",
+      observedSymbol: "EXCEM",
       retrievedAt: "2026-12-03T10:30",
       ...overrides,
     };
   }
+
+  it("carries the ticker the verifier read, upper-cased and trimmed", () => {
+    const result = validateInstrumentVerification(verification({ observedSymbol: "  excem " }), NOW);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.observedSymbol).toBe("EXCEM");
+  });
+
+  it("reads a blank ticker as 'the page showed none'", () => {
+    const result = validateInstrumentVerification(verification({ observedSymbol: "  " }), NOW);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.observedSymbol).toBeNull();
+  });
+
+  it("refuses a ticker that is not shaped like one", () => {
+    for (const bad of ["EX CEM", "1ABC", "EXCEM!", "A", "X".repeat(20)]) {
+      const result = validateInstrumentVerification(verification({ observedSymbol: bad }), NOW);
+      expect(result.ok, bad).toBe(false);
+    }
+  });
+
+  it("refuses control characters in the ticker, the directory page and the note", () => {
+    for (const over of [
+      { observedSymbol: "EX" + String.fromCharCode(10) + "CEM" },
+      { evidenceUri: "https://ngx.test/x" + String.fromCharCode(10) + "y" },
+      { note: "line" + String.fromCharCode(7) + "break" },
+    ]) {
+      expect(validateInstrumentVerification(verification(over), NOW).ok).toBe(false);
+    }
+  });
 
   it("accepts a directory URL with its retrieval time", () => {
     const result = validateInstrumentVerification(verification(), NOW);

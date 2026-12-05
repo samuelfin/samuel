@@ -90,12 +90,22 @@ async function makeDocument(companyId: string): Promise<string> {
   return rows[0].id;
 }
 
-async function verifyInstrument(instrument: string) {
-  await db.query("select public.verify_instrument($1, $2, $3, null, null, $4, null)", [
+/**
+ * A person checks the instrument: they name the ticker they read (the live one,
+ * unless a test says otherwise) on a page retrieved today, which is never before
+ * a symbol opened today.
+ */
+async function verifyInstrument(instrument: string, observed?: string | null, retrievedAt?: string) {
+  const { rows } = await db.query<{ value: string }>(
+    "select value from public.instrument_identifiers where instrument_id = $1 and scheme = 'ngx_symbol' and valid_to is null",
+    [instrument],
+  );
+  await db.query("select public.verify_instrument($1, $2, $3, $4, null, null, $5, null)", [
     instrument,
     financial,
+    observed === undefined ? (rows[0]?.value ?? null) : observed,
     "https://ngx.test/directory/fictional",
-    "2026-11-30T10:00:00Z",
+    retrievedAt ?? `${new Date().toISOString().slice(0, 10)}T00:00:00Z`,
   ]);
 }
 
@@ -881,6 +891,32 @@ describe("a published action follows the ticker its verification names", () => {
     expect(rows[0].verified_at).not.toBeNull();
     expect(await published(id)).toBe(false);
     expect(await idsSeenBy(reader)).not.toContain(id);
+    await db.query("rollback");
+  });
+
+  it("stays hidden when the same stale page is re-submitted for the changed ticker, and shows again only on a genuine check", async () => {
+    await db.query("begin");
+    const other = await makeCompany("Stale Page Plc", "stale-page", "STAL");
+    await verifyInstrument(other.instrument);
+    const id = await insert(dividend({ instrument_id: other.instrument, review_status: "approved" }));
+    expect(await published(id)).toBe(true);
+
+    await change(other.company, "Stale Page Plc", "stale-page", "STALD");
+    expect(await published(id)).toBe(false);
+
+    // The old page, naming the old ticker: refused, so nothing re-opens the gate.
+    await db.query("savepoint stale");
+    await expectSqlError(verifyInstrument(other.instrument, "STAL"));
+    await db.query("rollback to savepoint stale");
+    // The new ticker claimed on a page retrieved before it was opened: refused.
+    await db.query("savepoint early");
+    await expectSqlError(verifyInstrument(other.instrument, "STALD", "2026-01-01T00:00:00Z"));
+    await db.query("rollback to savepoint early");
+    expect(await published(id)).toBe(false);
+    expect(await idsSeenBy(reader)).not.toContain(id);
+
+    await verifyInstrument(other.instrument, "STALD");
+    expect(await published(id)).toBe(true);
     await db.query("rollback");
   });
 

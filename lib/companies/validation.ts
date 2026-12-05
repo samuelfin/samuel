@@ -241,6 +241,11 @@ export interface InstrumentVerificationInput {
   instrumentId: string;
   /** The NGX directory page the ticker was read on. */
   evidenceUri?: string;
+  /**
+   * The ticker shown on the cited page, as the verifier read it. Blank means the
+   * page showed none. Not the ticker they expect: the one they see.
+   */
+  observedSymbol: string;
   /** A document instead of a URL. */
   evidenceDocumentId?: string;
   /** Required with a document. */
@@ -253,6 +258,8 @@ export interface InstrumentVerificationInput {
 export interface ValidInstrumentVerification {
   ok: true;
   instrumentId: string;
+  /** Null when the verifier says the page showed no ticker. */
+  observedSymbol: string | null;
   evidenceUri: string | null;
   evidenceDocumentId: string | null;
   evidencePage: number | null;
@@ -272,6 +279,23 @@ export function validateInstrumentVerification(
 ): InstrumentVerificationValidation {
   const instrumentId = (input.instrumentId ?? "").trim();
   if (!UUID.test(instrumentId)) return { ok: false, error: "Choose an instrument to verify." };
+
+  // The module's own rule: free text carries no control characters. The URL and
+  // the note were skipping it; a URL's trailing newline passes the http check.
+  for (const [label, value] of [
+    ["ticker", input.observedSymbol],
+    ["directory page", input.evidenceUri],
+    ["note", input.note],
+  ] as const) {
+    if (typeof value === "string" && CONTROL.test(value)) {
+      return { ok: false, error: `The ${label} cannot contain line breaks or control characters.` };
+    }
+  }
+
+  const observed = (input.observedSymbol ?? "").trim().toUpperCase();
+  if (observed && !NGX_SYMBOL.test(observed)) {
+    return { ok: false, error: "That is not a valid NGX ticker. Enter it as the page shows it, or leave it blank if the page shows none." };
+  }
 
   const evidenceUri = (input.evidenceUri ?? "").trim();
   const evidenceDocumentId = (input.evidenceDocumentId ?? "").trim();
@@ -314,6 +338,7 @@ export function validateInstrumentVerification(
   return {
     ok: true,
     instrumentId,
+    observedSymbol: observed || null,
     evidenceUri: evidenceUri || null,
     evidenceDocumentId: evidenceDocumentId || null,
     evidencePage,

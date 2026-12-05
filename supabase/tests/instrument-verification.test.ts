@@ -77,7 +77,24 @@ async function makeDocument(companyId: string, opts: { approve?: boolean; licenc
   return rows[0].id;
 }
 
+/** Midnight UTC today: the earliest instant evidence may carry for a symbol opened today. */
+function todayMidnightUtc(daysBack = 0): string {
+  const d = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - daysBack);
+  return d.toISOString();
+}
+
+async function liveSymbol(instrument: string): Promise<string | null> {
+  const { rows } = await db.query<{ value: string }>(
+    "select value from public.instrument_identifiers where instrument_id = $1 and scheme = 'ngx_symbol' and valid_to is null",
+    [instrument],
+  );
+  return rows[0]?.value ?? null;
+}
+
 interface Input {
+  /** The ticker the verifier says the page showed. Defaults to the live one; pass null for "none shown". */
+  observed?: string | null;
   actor?: string;
   instrument?: string;
   uri?: string | null;
@@ -88,13 +105,15 @@ interface Input {
 }
 
 async function verify(o: Input = {}) {
-  await db.query("select public.verify_instrument($1, $2, $3, $4, $5, $6, $7)", [
-    o.instrument ?? testcoInstrument,
+  const instrument = o.instrument ?? testcoInstrument;
+  await db.query("select public.verify_instrument($1, $2, $3, $4, $5, $6, $7, $8)", [
+    instrument,
     o.actor ?? financial,
+    o.observed === undefined ? await liveSymbol(instrument) : o.observed,
     o.uri === undefined ? "https://ngx.test/directory/TESTCO" : o.uri,
     o.documentId ?? null,
     o.page ?? null,
-    o.retrievedAt === undefined ? "2026-11-30T10:00:00Z" : o.retrievedAt,
+    o.retrievedAt === undefined ? todayMidnightUtc() : o.retrievedAt,
     o.note ?? null,
   ]);
 }
@@ -110,7 +129,7 @@ describe("verifying an instrument", () => {
     await verify();
     const r = await row();
     expect(r.verified_against_uri).toBe("https://ngx.test/directory/TESTCO");
-    expect(new Date(r.verified_retrieved_at as string).toISOString()).toBe("2026-11-30T10:00:00.000Z");
+    expect(new Date(r.verified_retrieved_at as string).toISOString()).toBe(todayMidnightUtc());
     expect(r.verified_by).toBe(financial);
     expect(r.verified_at).not.toBeNull();
     await db.query("rollback");
@@ -250,7 +269,7 @@ describe("the record", () => {
   it("re-verifies, overwriting the evidence and auditing the previous values", async () => {
     await db.query("begin");
     await verify();
-    await verify({ uri: "https://ngx.test/directory/TESTCO-2", retrievedAt: "2026-12-01T09:00:00Z" });
+    await verify({ uri: "https://ngx.test/directory/TESTCO-2", retrievedAt: todayMidnightUtc() });
     expect((await row()).verified_against_uri).toBe("https://ngx.test/directory/TESTCO-2");
     // Both rows share one transaction timestamp, so pick by content, not order:
     // only the second call has something to put in `previous`.
@@ -411,7 +430,7 @@ describe("verification cannot be forged", () => {
         );
         expect(direct.code).toBe("42501");
         const call = await expectSqlError(
-          db.query("select public.verify_instrument($1, $2, 'https://ngx.test/x', null, null, now(), null)", [
+          db.query("select public.verify_instrument($1, $2, 'TESTCO', 'https://ngx.test/x', null, null, now(), null)", [
             testcoInstrument,
             who,
           ]),
@@ -655,3 +674,136 @@ describe("verification names its ticker", () => {
   });
 });
 
+
+/**
+ * verified_symbol is what a person says they SAW on the cited page, not a value
+ * copied from the register. Copying it would only prove continuity: a re-verify
+ * with the old page would read the new ticker off the row and stamp it. Asking
+ * the verifier to name the ticker, and refusing a name that is not the live one,
+ * makes the gate's comparison say something. It remains an attestation by a
+ * named person, not a proof.
+ */
+describe("the verifier names the ticker", () => {
+  async function change(symbol: string) {
+    await db.query(
+      `select public.upsert_company_profile(
+         $1, 'Testco Holdings Plc', 'testco-holdings', 'listed', $2, null, null, null, null, null, null, $3, 'Fictional ticker change'
+       )`,
+      [analyst, testco, symbol],
+    );
+  }
+
+  /** A refusal inside an open transaction must not poison it for the assertions that follow. */
+  async function refuses(o: Input) {
+    await db.query("savepoint refused");
+    try {
+      return await expectSqlError(verify(o));
+    } finally {
+      await db.query("rollback to savepoint refused");
+    }
+  }
+
+  it("stores the ticker the verifier said they read", async () => {
+    await db.query("begin");
+    await verify({ observed: "TESTCO" });
+    expect((await row()).verified_symbol).toBe("TESTCO");
+    await db.query("rollback");
+  });
+
+  it("refuses a ticker that is not the one the instrument carries", async () => {
+    await db.query("begin");
+    const e = await refuses({ observed: "OTHERCO" });
+    expect(e.code).toBe("23514");
+    expect(e.message).toMatch(/not the ticker this instrument carries/i);
+    expect((await row()).verified_at).toBeNull();
+    await db.query("rollback");
+  });
+
+  it("refuses 'the page showed no ticker' for an instrument that carries one", async () => {
+    await db.query("begin");
+    const e = await refuses({ observed: null });
+    expect(e.message).toMatch(/not the ticker this instrument carries/i);
+    await db.query("rollback");
+  });
+
+  it("accepts no ticker for an identity that carries none, and refuses a claimed one", async () => {
+    await db.query("begin");
+    const { rows: c } = await db.query<{ id: string }>(
+      `select public.upsert_company_profile($1, 'Bare Holdings Plc', 'bare-holdings', 'unlisted') as id`,
+      [analyst],
+    );
+    const { rows: i } = await db.query<{ id: string }>(
+      "insert into public.instruments (company_id, asset_class, name, currency) values ($1, 'equity', 'Bare Holdings Plc', 'NGN') returning id",
+      [c[0].id],
+    );
+    const e = await refuses({ instrument: i[0].id, observed: "BARE" });
+    expect(e.message).toMatch(/not the ticker this instrument carries/i);
+    await db.query("rollback");
+    await db.query("begin");
+    const { rows: c2 } = await db.query<{ id: string }>(
+      `select public.upsert_company_profile($1, 'Bare Holdings Plc', 'bare-holdings', 'unlisted') as id`,
+      [analyst],
+    );
+    const { rows: i2 } = await db.query<{ id: string }>(
+      "insert into public.instruments (company_id, asset_class, name, currency) values ($1, 'equity', 'Bare Holdings Plc', 'NGN') returning id",
+      [c2[0].id],
+    );
+    await verify({ instrument: i2[0].id, observed: null, uri: "https://ngx.test/directory/none" });
+    expect((await row(i2[0].id)).verified_symbol).toBeNull();
+    await db.query("rollback");
+  });
+
+  it("reads the claim case- and space-insensitively", async () => {
+    await db.query("begin");
+    await verify({ observed: "  testco " });
+    expect((await row()).verified_symbol).toBe("TESTCO");
+    await db.query("rollback");
+  });
+
+  it("refuses to re-verify a changed ticker with the same stale page and the old ticker", async () => {
+    await db.query("begin");
+    await verify({ observed: "TESTCO" });
+    await change("TESTNEW");
+    const e = await refuses({ observed: "TESTCO" });
+    expect(e.code).toBe("23514");
+    expect(e.message).toMatch(/not the ticker this instrument carries/i);
+    expect((await row()).verified_at).toBeNull();
+    await db.query("rollback");
+  });
+
+  it("refuses evidence retrieved before the live ticker was opened, even when it names the new ticker", async () => {
+    await db.query("begin");
+    await verify({ observed: "TESTCO" });
+    await change("TESTNEW");
+    const e = await refuses({ observed: "TESTNEW", retrievedAt: todayMidnightUtc(2) });
+    expect(e.code).toBe("23514");
+    expect(e.message).toMatch(/before .* ticker|predates/i);
+    expect((await row()).verified_at).toBeNull();
+    await db.query("rollback");
+  });
+
+  it("accepts a verification of the new ticker retrieved after the change", async () => {
+    await db.query("begin");
+    await verify({ observed: "TESTCO" });
+    await change("TESTNEW");
+    await verify({ observed: "TESTNEW", uri: "https://ngx.test/directory/TESTNEW" });
+    const r = await row();
+    expect(r.verified_symbol).toBe("TESTNEW");
+    expect(r.verified_at).not.toBeNull();
+    await db.query("rollback");
+  });
+
+  it("leaves exactly one verify_instrument, taking the observed ticker, and refuses the old arity", async () => {
+    const { rows } = await db.query<{ n: number }>(
+      "select pronargs::int as n from pg_proc where proname = 'verify_instrument' and pronamespace = 'public'::regnamespace",
+    );
+    expect(rows.map((r) => r.n)).toEqual([8]);
+    const e = await expectSqlError(
+      db.query("select public.verify_instrument($1, $2, 'https://ngx.test/x', null, null, now(), null)", [
+        testcoInstrument,
+        financial,
+      ]),
+    );
+    expect(e.code).toBe("42883");
+  });
+});
