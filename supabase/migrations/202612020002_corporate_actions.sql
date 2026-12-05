@@ -7,11 +7,11 @@
 --
 -- What this migration is, and is not
 -- ----------------------------------
--- It is the table, its constraints, who may read it, and (3e.2) the one function
--- that records a pending row. The version chain and its review arrive in stage
--- 3e.3 and append to this file; the reader projection is 3e.4. Writes go through
--- record_corporate_action, called by the privileged role; the CHECKs stay as the
--- backstop and are also tested by inserting directly.
+-- It is the table, its constraints, who may read it, (3e.2) the one function that
+-- records a pending row, and (3e.3) the version chain, its declared-diff check,
+-- review and withdrawal. The reader projection is 3e.4. Writes go through
+-- record_corporate_action, review_corporate_action and withdraw_corporate_action,
+-- called by the privileged role; the CHECKs stay as the backstop.
 --
 -- Why one table, and why the shape is enforced
 -- --------------------------------------------
@@ -55,8 +55,36 @@
 --     the chain hides the whole action rather than displaying fields whose
 --     evidence a reader may no longer see.
 --
--- Chains do not exist until stage 3e.3. The predicate is written for them now so
--- that no later stage has to remember to widen it.
+-- The predicate was written for chains before they existed so that no later stage
+-- has to remember to widen it; section 5 is where they begin.
+--
+-- What a version declares, and what it need not (3e.3)
+-- ----------------------------------------------------
+-- A version after the first names, in changed_fields, the columns whose value
+-- differs from the version it supersedes, and a trigger computes the real
+-- difference and refuses when the two disagree in either direction. The columns
+-- compared are every column of the table except the list in
+-- corporate_action_undeclarable_columns(), so a column added later is compared by
+-- default rather than slipping past the check. Each is compared on its own with
+-- IS DISTINCT FROM, never as text: 1.50 and 1.5 are one amount, and a null is a
+-- value, not a missing key.
+--
+-- Provenance is on that excluded list as a recorded decision: document_id,
+-- source_page, announcement_id and source_record_id are neither declarable nor
+-- compared. A correction normally cites the NEW notice, so counting the citation as
+-- a change would make every genuine correction fail. In exchange, record_
+-- corporate_action validates a new version's source exactly as it validates a
+-- first version's: an approved document with a page and a licence that is not
+-- unverified, or a published announcement. A date's _on and _precision are
+-- separate columns, and changing either means declaring that column by name.
+--
+-- Known limit, accepted and not enforced
+-- --------------------------------------
+-- The privileged role can still drive a legal transition, pending -> approved, by a
+-- direct UPDATE, bypassing review_corporate_action and so the recording of
+-- review_self_approved. A trigger cannot tell its callers apart. This is trust in
+-- the service role, not a defence against it; Phase 5's entitlements layer is where
+-- it is revisited. Nothing is built around it here.
 
 -- ---------------------------------------------------------------------------
 -- 1. The table
@@ -284,7 +312,7 @@ for select to authenticated using (
 -- ---------------------------------------------------------------------------
 --
 -- A recorded action is a pending row and nothing else (binding rule 11): this
--- function never approves, and review arrives in 3e.3. What it does own is the
+-- function never approves; review_corporate_action does, for a person. What it does own is the
 -- provenance, which it derives rather than trusts:
 --
 --   * The cited document must be approved and must not carry an unverified
@@ -297,9 +325,13 @@ for select to authenticated using (
 --     document and carry another's licence and retrieval time. An announcement
 --     with no document cited beside it supplies its own source record. A source
 --     with no provenance record at all is refused.
---   * root_action_id is the new row's own id: a first version is the root of its
---     own chain. A supersede is stage 3e.3 and is refused here so that no half of
---     it exists for that stage to inherit.
+--   * root_action_id is the new row's own id for a first version, and the root of
+--     the chain it corrects for a later one, whose version number is the next one
+--     in that chain. A rejected version keeps its number, so a correction recorded
+--     after a rejection is version 3, not a second version 2. What a later version
+--     must declare, and what it may not change, is the trigger's to say (section 6);
+--     this function only finds the version being corrected and locks it by its
+--     primary key, so a withdrawal or a second correction cannot interleave.
 --
 -- p_dates is one object keyed by date name, each value
 --   { "on": "2025-04-15", "precision": "day" | "month" | "year" }
@@ -354,13 +386,28 @@ declare
   precisions text[] := array[null, null, null, null, null, null, null]::text[];
   i integer;
   clean_note text := nullif(btrim(coalesce(p_note, '')), '');
+  clean_reason text := nullif(btrim(coalesce(p_correction_reason, '')), '');
+  corrected public.corporate_actions%rowtype;
+  chain_root uuid := new_action;
+  chain_version integer := 1;
+  violated text;
+  waiting record;
 begin
   if not public.may_enter_figures(actor_user) then
     raise exception 'Actor may not enter financial figures' using errcode = '42501';
   end if;
 
   if p_supersedes_id is not null then
-    raise exception 'Superseding a corporate action is not implemented yet' using errcode = '0A000';
+    -- By primary key, then the column is read: a filter on the status would lock
+    -- only a row that currently matches, and a row that does not match yet is
+    -- neither seen nor blocked. Whether it is approved is the trigger's to test.
+    select * into corrected from public.corporate_actions where id = p_supersedes_id for update;
+    if corrected.id is null then
+      raise exception 'No such corporate action to correct: %', p_supersedes_id using errcode = '23503';
+    end if;
+    chain_root := corrected.root_action_id;
+    select max(version) + 1 into chain_version
+      from public.corporate_actions where root_action_id = chain_root;
   end if;
 
   select company_id into instrument_company from public.instruments where id = p_instrument_id;
@@ -518,8 +565,10 @@ begin
     end loop;
   end if;
 
+  begin
   insert into public.corporate_actions (
-    id, root_action_id, version, instrument_id, action_type, dividend_kind,
+    id, root_action_id, version, supersedes_id, changed_fields, correction_reason,
+    instrument_id, action_type, dividend_kind,
     period_type, period_end, currency, gross_per_share, wht_rate,
     net_per_share_reported, subscription_price, ratio_new, ratio_per_existing,
     declared_on, declared_precision, qualification_on, qualification_precision,
@@ -530,7 +579,8 @@ begin
     note, review_status, recorded_by
   )
   values (
-    new_action, new_action, 1, p_instrument_id, p_action_type, p_dividend_kind,
+    new_action, chain_root, chain_version, p_supersedes_id, p_changed_fields, clean_reason,
+    p_instrument_id, p_action_type, p_dividend_kind,
     p_period_type, p_period_end, p_currency, p_gross_per_share, p_wht_rate,
     p_net_per_share_reported, p_subscription_price, p_ratio_new, p_ratio_per_existing,
     parsed[1], precisions[1], parsed[2], precisions[2],
@@ -540,14 +590,25 @@ begin
     p_document_id, p_source_page, p_announcement_id, source_record,
     clean_note, 'pending', actor_user
   );
+  exception when unique_violation then
+    get stacked diagnostics violated = constraint_name;
+    if violated <> 'corporate_actions_one_live_successor' then
+      raise;
+    end if;
+    select id, version, review_status into waiting
+      from public.corporate_actions
+     where supersedes_id = p_supersedes_id and review_status <> 'rejected';
+    raise exception 'Version % of this action (%) already corrects that version and is %; review or reject it before recording another',
+      waiting.version, waiting.id, waiting.review_status using errcode = '23505';
+  end;
 
   insert into public.audit_logs (actor_user_id, action, details)
   values (
     actor_user,
-    'corporate_action.recorded',
+    case when p_supersedes_id is null then 'corporate_action.recorded' else 'corporate_action.revised' end,
     jsonb_build_object(
       'corporate_action_id', new_action,
-      'root_action_id', new_action,
+      'root_action_id', chain_root,
       'instrument_id', p_instrument_id,
       'company_id', instrument_company,
       'action_type', p_action_type,
@@ -556,7 +617,10 @@ begin
       'document_id', p_document_id,
       'announcement_id', p_announcement_id,
       'source_record_id', source_record,
-      'version', 1
+      'version', chain_version,
+      'supersedes_id', p_supersedes_id,
+      'changed_fields', to_jsonb(p_changed_fields),
+      'correction_reason', clean_reason
     )
   );
 
@@ -572,3 +636,481 @@ grant execute on function public.record_corporate_action(
   uuid, uuid, text, text, text, date, char, numeric, numeric, numeric, numeric, integer, integer,
   jsonb, uuid, integer, uuid, text, uuid, text[], text
 ) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 5. One live successor per version
+-- ---------------------------------------------------------------------------
+--
+-- Without this, two pending corrections of version 1 could both be approved and
+-- the chain would fork: the per-field provenance walk (design 6.3) would then have
+-- two heads and no way to choose. A rejected correction never became a successor,
+-- so a new one may follow it.
+
+create unique index if not exists corporate_actions_one_live_successor
+  on public.corporate_actions (supersedes_id)
+  where supersedes_id is not null and review_status <> 'rejected';
+
+-- ---------------------------------------------------------------------------
+-- 6. What a version may say about itself
+-- ---------------------------------------------------------------------------
+
+-- The columns a version can neither declare nor be compared on, named once. See the
+-- header for why provenance is among them. Everything else on the table is compared.
+create or replace function public.corporate_action_undeclarable_columns()
+returns text[]
+language sql
+immutable
+set search_path = pg_catalog
+as $$
+  select array[
+    'id', 'root_action_id', 'version', 'supersedes_id', 'changed_fields', 'correction_reason',
+    'review_status', 'review_reason', 'reviewed_by', 'reviewed_at', 'review_self_approved',
+    'recorded_by', 'created_at',
+    'withdrawn_by', 'withdrawn_at', 'withdrawal_reason',
+    'document_id', 'source_page', 'announcement_id', 'source_record_id'
+  ]::text[];
+$$;
+
+-- Every column of the table not on that list: the names a version may declare, and
+-- the columns the trigger compares.
+create or replace function public.corporate_action_declarable_columns()
+returns text[]
+language sql
+stable
+set search_path = pg_catalog, public
+as $$
+  select coalesce(array_agg(a.attname::text order by a.attnum), '{}'::text[])
+    from pg_attribute a
+   where a.attrelid = 'public.corporate_actions'::regclass
+     and a.attnum > 0
+     and not a.attisdropped
+     and a.attname::text <> all (public.corporate_action_undeclarable_columns());
+$$;
+
+-- No row is born approved, withdrawn or reviewed, whoever inserts it (binding rule
+-- 11). authenticated cannot insert at all, by privilege; this is what stops the
+-- privileged role writing an approved row directly.
+create or replace function public.guard_corporate_action_born_pending()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+begin
+  if new.review_status <> 'pending'
+     or new.review_reason is not null
+     or new.reviewed_by is not null
+     or new.reviewed_at is not null
+     or new.review_self_approved
+     or new.withdrawn_by is not null
+     or new.withdrawn_at is not null
+     or new.withdrawal_reason is not null then
+    raise exception 'A corporate action is recorded pending; no row is born approved, rejected or withdrawn. Approval is a person''s act, made through review_corporate_action'
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+-- The version chain and the declared diff.
+create or replace function public.guard_corporate_action_diff()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+declare
+  previous public.corporate_actions%rowtype;
+  declarable text[] := public.corporate_action_declarable_columns();
+  new_values jsonb := to_jsonb(new);
+  old_values jsonb;
+  col text;
+  expected_version integer;
+  moved text[] := '{}';
+  actual text[] := '{}';
+  declared text[];
+  unknown text[];
+  undeclared text[];
+  unchanged text[];
+begin
+  if new.supersedes_id is null then
+    if new.changed_fields is not null then
+      raise exception 'A first version has no changed fields; it is the original reading of its source'
+        using errcode = '23514';
+    end if;
+    if new.version <> 1 or new.root_action_id <> new.id then
+      raise exception 'A first version is version 1 and the root of its own chain' using errcode = '23514';
+    end if;
+    return new;
+  end if;
+
+  -- Locked by primary key, so a withdrawal cannot slip between this check and the insert.
+  select * into previous from public.corporate_actions where id = new.supersedes_id for update;
+  if previous.id is null then
+    raise exception 'No such corporate action to correct: %', new.supersedes_id using errcode = '23503';
+  end if;
+  if previous.review_status <> 'approved' then
+    raise exception 'A correction must supersede an approved version; version % of this action is %',
+      previous.version, previous.review_status using errcode = '23514';
+  end if;
+  if new.root_action_id <> previous.root_action_id then
+    raise exception 'A correction carries the root of the version it corrects' using errcode = '23514';
+  end if;
+  select max(version) + 1 into expected_version
+    from public.corporate_actions where root_action_id = previous.root_action_id;
+  if new.version <> expected_version then
+    raise exception 'Versions are numbered consecutively within a chain; this one must be version %', expected_version
+      using errcode = '23514';
+  end if;
+
+  -- Five columns are the same event. A different instrument, type, kind or period
+  -- is recorded as a new action, not declared into an existing chain, because a
+  -- declared change is still a change.
+  if new.instrument_id is distinct from previous.instrument_id then moved := moved || 'instrument_id'::text; end if;
+  if new.action_type is distinct from previous.action_type then moved := moved || 'action_type'::text; end if;
+  if new.dividend_kind is distinct from previous.dividend_kind then moved := moved || 'dividend_kind'::text; end if;
+  if new.period_type is distinct from previous.period_type then moved := moved || 'period_type'::text; end if;
+  if new.period_end is distinct from previous.period_end then moved := moved || 'period_end'::text; end if;
+  if cardinality(moved) > 0 then
+    raise exception 'A new version must describe the same instrument, action type, dividend kind and period as the one it replaces; % cannot change. A different event is recorded as a new action, not declared into an existing chain',
+      array_to_string(moved, ', ') using errcode = '23514';
+  end if;
+
+  if nullif(btrim(coalesce(new.correction_reason, '')), '') is null then
+    raise exception 'Say why this version changes; the correction reason is published with it'
+      using errcode = '23514';
+  end if;
+  if new.changed_fields is null or cardinality(new.changed_fields) = 0 then
+    raise exception 'A new version declares which fields it changes; changed_fields cannot be empty'
+      using errcode = '23514';
+  end if;
+
+  select array_agg(distinct coalesce(f, '(empty)') order by coalesce(f, '(empty)')) into unknown
+    from unnest(new.changed_fields) f
+   where f is null or f <> all (declarable);
+  if unknown is not null then
+    raise exception 'Not a field a version can declare: %', array_to_string(unknown, ', ')
+      using errcode = '23514';
+  end if;
+
+  -- Column by column, each value against its own. jsonb here is only the carrier
+  -- that lets one loop reach every column by name; what is compared is the typed
+  -- value, so 1.50 and 1.5 are equal and a null is a value like any other.
+  old_values := to_jsonb(previous);
+  foreach col in array declarable loop
+    if (new_values -> col) is distinct from (old_values -> col) then
+      actual := actual || col;
+    end if;
+  end loop;
+
+  select coalesce(array_agg(distinct f order by f), '{}'::text[]) into declared from unnest(new.changed_fields) f;
+  undeclared := array(select c from unnest(actual) c where c <> all (declared) order by c);
+  unchanged := array(select c from unnest(declared) c where c <> all (actual) order by c);
+  if cardinality(undeclared) > 0 then
+    raise exception 'This version changes % but does not declare it; every changed field is named in changed_fields',
+      array_to_string(undeclared, ', ') using errcode = '23514';
+  end if;
+  if cardinality(unchanged) > 0 then
+    raise exception 'This version declares % as changed, but its value is the same as in the version it corrects',
+      array_to_string(unchanged, ', ') using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 7. What may move on a row, and when
+-- ---------------------------------------------------------------------------
+--
+-- A guard written for this table and not a widening of guard_versioned_row, which
+-- three 3c tables depend on and none of which has a withdrawal.
+--
+--   pending   -> approved | rejected
+--   approved  -> superseded | withdrawn
+--   superseded, rejected, withdrawn -> nothing
+--
+-- Only the review and withdrawal columns ever move, and each transition moves its
+-- own: nothing is edited in place and nothing is deleted (binding rule 6).
+-- recorded_by, reviewed_by and withdrawn_by may be nulled while the status stands:
+-- that is what deleting the person's account does through the foreign key, and it
+-- is how a recorder becomes "unknown", which review counts as self.
+create or replace function public.guard_corporate_action_row()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+declare
+  new_values jsonb;
+  old_values jsonb;
+  movable text[];
+  col text;
+begin
+  if tg_op = 'DELETE' then
+    raise exception 'Corporate actions are append-only and cannot be deleted; withdraw it instead'
+      using errcode = '42501';
+  end if;
+
+  new_values := to_jsonb(new);
+  old_values := to_jsonb(old);
+  foreach col in array array['recorded_by', 'reviewed_by', 'withdrawn_by'] loop
+    if (new_values -> col) = 'null'::jsonb and (old_values -> col) <> 'null'::jsonb then
+      new_values := new_values - col;
+      old_values := old_values - col;
+    end if;
+  end loop;
+
+  if new.review_status is not distinct from old.review_status then
+    if new_values is distinct from old_values then
+      raise exception 'Corporate action values are immutable; record a new version to correct them'
+        using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if not (
+    (old.review_status = 'pending' and new.review_status in ('approved', 'rejected'))
+    or (old.review_status = 'approved' and new.review_status in ('superseded', 'withdrawn'))
+  ) then
+    raise exception 'Invalid review transition % -> % on corporate_actions', old.review_status, new.review_status
+      using errcode = '23514';
+  end if;
+
+  movable := case new.review_status
+    when 'approved' then array['review_status', 'review_reason', 'reviewed_by', 'reviewed_at', 'review_self_approved']
+    when 'rejected' then array['review_status', 'review_reason', 'reviewed_by', 'reviewed_at', 'review_self_approved']
+    when 'superseded' then array['review_status']
+    else array['review_status', 'withdrawn_by', 'withdrawn_at', 'withdrawal_reason']
+  end;
+  if (new_values - movable) is distinct from (old_values - movable) then
+    raise exception 'Corporate action values are immutable; record a new version to correct them'
+      using errcode = '42501';
+  end if;
+
+  if new.review_status in ('approved', 'rejected') and (new.reviewed_by is null or new.reviewed_at is null) then
+    raise exception 'A review is made by a person, at a time' using errcode = '23514';
+  end if;
+  if new.review_status = 'rejected' and nullif(btrim(coalesce(new.review_reason, '')), '') is null then
+    raise exception 'A rejection carries its reason' using errcode = '23514';
+  end if;
+  if new.review_status = 'withdrawn'
+     and (new.withdrawn_by is null or new.withdrawn_at is null or new.withdrawal_reason is null) then
+    raise exception 'A withdrawal carries who made it, when, and why' using errcode = '23514';
+  end if;
+  if new.review_status = 'superseded' and not exists (
+    select 1 from public.corporate_actions s
+     where s.supersedes_id = old.id and s.review_status = 'approved'
+  ) then
+    raise exception 'A version is superseded only by an approved correction' using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists corporate_actions_born_pending on public.corporate_actions;
+create trigger corporate_actions_born_pending
+  before insert on public.corporate_actions
+  for each row execute function public.guard_corporate_action_born_pending();
+
+drop trigger if exists corporate_actions_diff on public.corporate_actions;
+create trigger corporate_actions_diff
+  before insert on public.corporate_actions
+  for each row execute function public.guard_corporate_action_diff();
+
+drop trigger if exists corporate_actions_row on public.corporate_actions;
+create trigger corporate_actions_row
+  before update or delete on public.corporate_actions
+  for each row execute function public.guard_corporate_action_row();
+
+-- ---------------------------------------------------------------------------
+-- 8. Review and withdrawal
+-- ---------------------------------------------------------------------------
+--
+-- Each re-checks the other's work. Approval locks the version it supersedes by
+-- primary key and refuses unless that version is still approved: it may have been
+-- withdrawn between the correction being recorded and being reviewed, and
+-- approving into a withdrawn predecessor would leave a head that supersedes
+-- something no longer published. Withdrawal refuses a version that has a pending
+-- successor, or that successor's later approval would resurrect a withdrawn chain.
+
+create or replace function public.review_corporate_action(
+  target_action uuid,
+  actor_user uuid,
+  p_decision text,
+  p_reason text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  act public.corporate_actions%rowtype;
+  prev public.corporate_actions%rowtype;
+  self_flag boolean;
+  clean_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+  action_company uuid;
+begin
+  if not public.may_enter_figures(actor_user) then
+    raise exception 'Actor may not review corporate actions' using errcode = '42501';
+  end if;
+  if p_decision is null or p_decision not in ('approved', 'rejected') then
+    raise exception 'A review decision is approved or rejected' using errcode = '23514';
+  end if;
+
+  select * into act from public.corporate_actions where id = target_action for update;
+  if act.id is null then
+    raise exception 'No such corporate action: %', target_action using errcode = '23503';
+  end if;
+  if act.review_status <> 'pending' then
+    raise exception 'That corporate action has already been %', act.review_status using errcode = '23514';
+  end if;
+  if p_decision = 'rejected' and clean_reason is null then
+    raise exception 'Say why this corporate action is being rejected' using errcode = '23514';
+  end if;
+
+  -- An unknown recorder counts as the reviewer: if the recording account has been
+  -- deleted the foreign key has nulled it, and reading "someone independent checked
+  -- this" out of that null asserts a second pair of eyes nobody can show.
+  self_flag := act.recorded_by is null or act.recorded_by = actor_user;
+  if self_flag and public.setting_bool('review.require_two_person', false) then
+    raise exception 'Someone other than the person who recorded this corporate action must review it'
+      using errcode = '42501';
+  end if;
+
+  if p_decision = 'approved' and act.supersedes_id is not null then
+    select * into prev from public.corporate_actions where id = act.supersedes_id for update;
+    if prev.review_status is distinct from 'approved' then
+      raise exception 'The version this corrects is no longer published (it is %); reject this correction and record it against the current version',
+        coalesce(prev.review_status, 'missing') using errcode = '23514';
+    end if;
+  end if;
+
+  update public.corporate_actions
+     set review_status = p_decision,
+         review_reason = clean_reason,
+         reviewed_by = actor_user,
+         reviewed_at = now(),
+         review_self_approved = self_flag
+   where id = target_action;
+
+  -- After the successor is approved, so the row guard can see it.
+  if prev.id is not null then
+    update public.corporate_actions set review_status = 'superseded' where id = prev.id;
+  end if;
+
+  select i.company_id into action_company from public.instruments i where i.id = act.instrument_id;
+  insert into public.audit_logs (actor_user_id, action, details)
+  values (
+    actor_user,
+    'corporate_action.' || p_decision,
+    jsonb_build_object(
+      'corporate_action_id', target_action,
+      'root_action_id', act.root_action_id,
+      'company_id', action_company,
+      'version', act.version,
+      'from_status', 'pending',
+      'to_status', p_decision,
+      'reason', clean_reason,
+      'review_self_approved', self_flag,
+      'superseded_action_id', prev.id,
+      'superseded_version', prev.version
+    )
+  );
+end;
+$$;
+
+create or replace function public.withdraw_corporate_action(
+  target_action uuid,
+  actor_user uuid,
+  p_reason text
+)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $$
+declare
+  act public.corporate_actions%rowtype;
+  waiting record;
+  clean_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+  action_company uuid;
+begin
+  if not public.may_enter_figures(actor_user) then
+    raise exception 'Actor may not withdraw corporate actions' using errcode = '42501';
+  end if;
+  if clean_reason is null then
+    raise exception 'Say why this corporate action is being withdrawn; the reason stays visible with it'
+      using errcode = '23514';
+  end if;
+  if char_length(clean_reason) < 2 or char_length(clean_reason) > 500 or clean_reason ~ '[[:cntrl:]]' then
+    raise exception 'The reason must be 2 to 500 characters with no control characters' using errcode = '23514';
+  end if;
+
+  select * into act from public.corporate_actions where id = target_action for update;
+  if act.id is null then
+    raise exception 'No such corporate action: %', target_action using errcode = '23503';
+  end if;
+  if act.review_status = 'pending' then
+    raise exception 'A pending corporate action was never published; reject it instead of withdrawing it'
+      using errcode = '23514';
+  end if;
+  if act.review_status <> 'approved' then
+    raise exception 'Only an approved corporate action can be withdrawn; this one has already been %', act.review_status
+      using errcode = '23514';
+  end if;
+
+  select id, version into waiting
+    from public.corporate_actions
+   where supersedes_id = act.id and review_status = 'pending';
+  if waiting.id is not null then
+    raise exception 'Version % of this action (%) is waiting for review and corrects this one; reject it first, or its approval would restore a withdrawn action',
+      waiting.version, waiting.id using errcode = '23514';
+  end if;
+
+  -- Review's treatment, not entry's: withdrawing a published dividend is the most
+  -- destructive act on this surface. A recorder or approver whose account is gone
+  -- is nobody the withdrawer can be, so only a match refuses.
+  if public.setting_bool('review.require_two_person', false)
+     and (actor_user = act.recorded_by or actor_user = act.reviewed_by) then
+    raise exception 'Someone other than the person who recorded or approved this corporate action must withdraw it'
+      using errcode = '42501';
+  end if;
+
+  update public.corporate_actions
+     set review_status = 'withdrawn',
+         withdrawn_by = actor_user,
+         withdrawn_at = now(),
+         withdrawal_reason = clean_reason
+   where id = target_action;
+
+  select i.company_id into action_company from public.instruments i where i.id = act.instrument_id;
+  insert into public.audit_logs (actor_user_id, action, details)
+  values (
+    actor_user,
+    'corporate_action.withdrawn',
+    jsonb_build_object(
+      'corporate_action_id', target_action,
+      'root_action_id', act.root_action_id,
+      'company_id', action_company,
+      'version', act.version,
+      'from_status', 'approved',
+      'to_status', 'withdrawn',
+      'reason', clean_reason,
+      'review_self_approved', act.review_self_approved
+    )
+  );
+end;
+$$;
+
+revoke all on function public.corporate_action_undeclarable_columns() from public, anon, authenticated;
+revoke all on function public.corporate_action_declarable_columns() from public, anon, authenticated;
+revoke all on function public.guard_corporate_action_born_pending() from public, anon, authenticated;
+revoke all on function public.guard_corporate_action_diff() from public, anon, authenticated;
+revoke all on function public.guard_corporate_action_row() from public, anon, authenticated;
+grant execute on function public.corporate_action_undeclarable_columns() to service_role;
+grant execute on function public.corporate_action_declarable_columns() to service_role;
+
+revoke all on function public.review_corporate_action(uuid, uuid, text, text) from public, anon, authenticated;
+revoke all on function public.withdraw_corporate_action(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.review_corporate_action(uuid, uuid, text, text) to service_role;
+grant execute on function public.withdraw_corporate_action(uuid, uuid, text) to service_role;
