@@ -92,6 +92,14 @@
 -- every trigger on this table, constraint triggers included. Both are trust in the
 -- service role. Phase 5's entitlements layer is where they are revisited. Nothing
 -- is built around either here.
+--
+-- A third limit, recorded here because it is not visible from the code: the five
+-- FOR UPDATE locks in this file (the review target and the predecessor in review,
+-- the supersede target in record, the withdrawal target, and the diff trigger's
+-- read of the superseded row) are correct but unproven. Removing any one of them
+-- fails no test, because the test harness is PGlite with a single connection and
+-- true concurrency is not expressible in it. They are reasoned, not covered. Any
+-- edit to them deserves more care than a green suite implies.
 
 -- ---------------------------------------------------------------------------
 -- 1. The table

@@ -1918,7 +1918,7 @@ describe("fix round 1", () => {
     await db.query("rollback");
   });
 
-  it("refuses naming a different account where an account was, and moving a null back to a name", async () => {
+  it("refuses naming a different account where an account was", async () => {
     await db.query("begin");
     const id = await deskAction("approved");
     await refusedIn(
