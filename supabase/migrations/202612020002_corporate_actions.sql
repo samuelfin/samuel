@@ -78,13 +78,20 @@
 -- unverified, or a published announcement. A date's _on and _precision are
 -- separate columns, and changing either means declaring that column by name.
 --
--- Known limit, accepted and not enforced
--- --------------------------------------
+-- Known limits, accepted and not enforced
+-- ---------------------------------------
 -- The privileged role can still drive a legal transition, pending -> approved, by a
--- direct UPDATE, bypassing review_corporate_action and so the recording of
--- review_self_approved. A trigger cannot tell its callers apart. This is trust in
--- the service role, not a defence against it; Phase 5's entitlements layer is where
--- it is revisited. Nothing is built around it here.
+-- direct UPDATE, bypassing review_corporate_action. A trigger cannot tell its
+-- callers apart. What the row guard does still hold for such an update: the
+-- review_self_approved it writes must be true (rule 9), and a self-approval is
+-- refused while two-person review is on. What it cannot give is the audit row, and
+-- the predecessor stays approved, so the chain ends the transaction with two
+-- approved heads; the deferred check at the end of section 7 refuses that at
+-- commit, which is a backstop for a mistake and not a defence against the role.
+-- Separately, a session that sets session_replication_role to replica switches off
+-- every trigger on this table, constraint triggers included. Both are trust in the
+-- service role. Phase 5's entitlements layer is where they are revisited. Nothing
+-- is built around either here.
 
 -- ---------------------------------------------------------------------------
 -- 1. The table
@@ -337,8 +344,8 @@ for select to authenticated using (
 --   { "on": "2025-04-15", "precision": "day" | "month" | "year" }
 -- and an absent key is an unknown date. A malformed entry, or a name the table
 -- has no column for, is refused: a date silently dropped is a fact the register
--- loses. The announcements table's lifecycle column is "status", not
--- "review_status" as the succession guards read it; this function reads "status".
+-- loses. The announcements table's lifecycle column is "status", which is what
+-- this function reads.
 create or replace function public.record_corporate_action(
   actor_user uuid,
   p_instrument_id uuid,
@@ -728,12 +735,17 @@ declare
   actual text[] := '{}';
   declared text[];
   unknown text[];
+  repeated text[];
   undeclared text[];
   unchanged text[];
 begin
   if new.supersedes_id is null then
     if new.changed_fields is not null then
       raise exception 'A first version has no changed fields; it is the original reading of its source'
+        using errcode = '23514';
+    end if;
+    if new.correction_reason is not null then
+      raise exception 'A first version has no correction reason; it corrects nothing'
         using errcode = '23514';
     end if;
     if new.version <> 1 or new.root_action_id <> new.id then
@@ -780,6 +792,13 @@ begin
   end if;
   if new.changed_fields is null or cardinality(new.changed_fields) = 0 then
     raise exception 'A new version declares which fields it changes; changed_fields cannot be empty'
+      using errcode = '23514';
+  end if;
+
+  select array_agg(f order by f) into repeated
+    from (select f from unnest(new.changed_fields) f group by f having count(*) > 1) d;
+  if repeated is not null then
+    raise exception 'changed_fields names % more than once; name each changed field once', array_to_string(repeated, ', ')
       using errcode = '23514';
   end if;
 
@@ -852,7 +871,11 @@ begin
   new_values := to_jsonb(new);
   old_values := to_jsonb(old);
   foreach col in array array['recorded_by', 'reviewed_by', 'withdrawn_by'] loop
-    if (new_values -> col) = 'null'::jsonb and (old_values -> col) <> 'null'::jsonb then
+    -- Only an account that is genuinely gone may be erased, which is what the foreign
+    -- key's ON DELETE SET NULL does. The same shape as guard_company_succession_row.
+    if (new_values -> col) = 'null'::jsonb
+       and (old_values -> col) <> 'null'::jsonb
+       and not exists (select 1 from auth.users u where u.id = (old_values ->> col)::uuid) then
       new_values := new_values - col;
       old_values := old_values - col;
     end if;
@@ -888,6 +911,18 @@ begin
   if new.review_status in ('approved', 'rejected') and (new.reviewed_by is null or new.reviewed_at is null) then
     raise exception 'A review is made by a person, at a time' using errcode = '23514';
   end if;
+  if new.review_status in ('approved', 'rejected') then
+    -- Rule 9, whoever drives the transition: the flag says what happened, and the
+    -- switch that makes self-review impossible holds for a direct update too.
+    if new.review_self_approved is distinct from (old.recorded_by is null or old.recorded_by = new.reviewed_by) then
+      raise exception 'review_self_approved must say whether the reviewer is the person who recorded this action'
+        using errcode = '23514';
+    end if;
+    if new.review_self_approved and public.setting_bool('review.require_two_person', false) then
+      raise exception 'A corporate action may not be reviewed by its recorder while two-person review is on'
+        using errcode = '42501';
+    end if;
+  end if;
   if new.review_status = 'rejected' and nullif(btrim(coalesce(new.review_reason, '')), '') is null then
     raise exception 'A rejection carries its reason' using errcode = '23514';
   end if;
@@ -920,6 +955,43 @@ drop trigger if exists corporate_actions_row on public.corporate_actions;
 create trigger corporate_actions_row
   before update or delete on public.corporate_actions
   for each row execute function public.guard_corporate_action_row();
+
+-- A chain has one approved head by the end of every transaction. Approval writes
+-- the new head and then moves its predecessor, so the check cannot be immediate:
+-- it is deferred to commit, where a chain left with two approved versions is
+-- refused. Without it a direct pending -> approved by the privileged role leaves
+-- the predecessor approved too, and design 6.3's per-field walk has two heads and
+-- no way to choose.
+create or replace function public.guard_corporate_action_one_head()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public
+as $$
+begin
+  -- NEW is the row as it was when the event was queued, which may no longer be
+  -- the row (a version approved and then superseded in one transaction queued an
+  -- "approved" event). The question is asked of the table as it stands at commit.
+  if exists (
+    select 1 from public.corporate_actions c
+     where c.id = new.id and c.review_status = 'approved'
+  ) and exists (
+    select 1 from public.corporate_actions o
+     where o.root_action_id = new.root_action_id
+       and o.review_status = 'approved'
+       and o.id <> new.id
+  ) then
+    raise exception 'A chain has more than one approved version; approving a correction supersedes the version it corrects'
+      using errcode = '23514';
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists corporate_actions_one_head on public.corporate_actions;
+create constraint trigger corporate_actions_one_head
+  after insert or update of review_status on public.corporate_actions
+  deferrable initially deferred
+  for each row execute function public.guard_corporate_action_one_head();
 
 -- ---------------------------------------------------------------------------
 -- 8. Review and withdrawal
@@ -1107,6 +1179,7 @@ revoke all on function public.corporate_action_declarable_columns() from public,
 revoke all on function public.guard_corporate_action_born_pending() from public, anon, authenticated;
 revoke all on function public.guard_corporate_action_diff() from public, anon, authenticated;
 revoke all on function public.guard_corporate_action_row() from public, anon, authenticated;
+revoke all on function public.guard_corporate_action_one_head() from public, anon, authenticated;
 grant execute on function public.corporate_action_undeclarable_columns() to service_role;
 grant execute on function public.corporate_action_declarable_columns() to service_role;
 

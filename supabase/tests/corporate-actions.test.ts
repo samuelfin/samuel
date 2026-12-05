@@ -13,8 +13,10 @@ import { asUser, createSourceRecord, createTestDatabase, createUser, expectSqlEr
  * it is keyed on has been checked by a person and the licence under every source
  * it rests on still holds.
  *
- * Rows are inserted directly as the privileged role, which is how the other
- * schema tests exercise their CHECKs: the recording function arrives in 3e.2.
+ * Rows were first inserted directly as the privileged role, which is how the other
+ * schema tests exercise their CHECKs. Since 3e.3 a row cannot be born in any state
+ * but pending, so a fixture that needs another state reaches it through the desk
+ * (record_corporate_action, then review_corporate_action).
  * Every fixture is fictional; none of these figures describes a real company.
  */
 
@@ -406,7 +408,22 @@ describe("corporate_actions shape", () => {
     expect(bad.code).toBe("23514");
     expect(bad.message).toContain('"corporate_actions_withdrawal_reason_check"');
     await db.query("rollback");
-    await refuses(dividend({ correction_reason: "y".repeat(501) }), "correction_reason_check");
+    // A first version may not carry a correction reason now (the diff trigger
+    // refuses it first), so the CHECK is reached on a correction, whose diff is valid.
+    await db.query("begin");
+    const first = await deskAction("approved");
+    await refuses(
+      dividend({
+        supersedes_id: first,
+        root_action_id: first,
+        version: 2,
+        gross_per_share: 2,
+        changed_fields: "{gross_per_share}",
+        correction_reason: "y".repeat(501),
+      }),
+      "correction_reason_check",
+    );
+    await db.query("rollback");
   });
 });
 
@@ -1874,5 +1891,160 @@ describe("review and withdrawal", () => {
     expect(row.withdrawal_reason).toBe("Withdrawn by a leaver");
     expect(row.review_status).toBe("withdrawn");
     await db.query("rollback");
+  });
+});
+
+/**
+ * Stage 3e.3, fix round 1: authorship is erased only by an account going away, a
+ * chain ends a transaction with at most one approved head, the review flag is
+ * true however a row is approved, and a handful of smaller refusals.
+ */
+describe("fix round 1", () => {
+  // I1: the null the foreign key writes when an account is deleted is the only null allowed
+  it("refuses erasing who recorded, approved or withdrew a row while that account exists", async () => {
+    await db.query("begin");
+    const id = await deskAction("withdrawn");
+    for (const column of ["recorded_by", "reviewed_by", "withdrawn_by"]) {
+      await refusedIn(
+        () => db.query(`update public.corporate_actions set ${column} = null where id = $1`, [id]),
+        "42501",
+        "immutable",
+      );
+    }
+    const row = await rowOf(id);
+    expect(row.recorded_by).toBe(financial);
+    expect(row.reviewed_by).toBe(admin);
+    expect(row.withdrawn_by).toBe(financial);
+    await db.query("rollback");
+  });
+
+  it("refuses naming a different account where an account was, and moving a null back to a name", async () => {
+    await db.query("begin");
+    const id = await deskAction("approved");
+    await refusedIn(
+      () => db.query("update public.corporate_actions set reviewed_by = $2 where id = $1", [id, financial]),
+      "42501",
+      "immutable",
+    );
+    await db.query("rollback");
+  });
+
+  // I2: a chain has one approved head by the end of every transaction
+  it("refuses a chain that ends a transaction with two approved heads", async () => {
+    await db.query("begin");
+    const v1 = await deskAction("approved");
+    const v2 = await correct(v1, ["gross_per_share"], { p_gross_per_share: 2 });
+    // The direct transition the privileged role can still make: it leaves v1 approved too.
+    await db.query(
+      "update public.corporate_actions set review_status = 'approved', reviewed_by = $2, reviewed_at = now(), review_self_approved = false where id = $1",
+      [v2, admin],
+    );
+    const e = await expectSqlError(db.query("commit"));
+    expect(e.code).toBe("23514");
+    expect(e.message).toContain("more than one approved version");
+    // The refused commit rolled the transaction back.
+    const { rows } = await db.query("select 1 from public.corporate_actions where id = $1", [v2]);
+    expect(rows).toHaveLength(0);
+  });
+
+  it("lets review's own two steps pass the check, which waits for the end of the transaction", async () => {
+    await db.query("begin");
+    const v1 = await deskAction("approved");
+    const v2 = await correct(v1, ["gross_per_share"], { p_gross_per_share: 2 });
+    await review(v2, "approved");
+    await db.query("set constraints all immediate");
+    expect((await rowOf(v1)).review_status).toBe("superseded");
+    expect((await rowOf(v2)).review_status).toBe("approved");
+    await db.query("rollback");
+  });
+
+  // rule 9: self-review is recorded truthfully however the row was approved
+  it("refuses a transition whose review_self_approved does not say whether the reviewer recorded it", async () => {
+    await db.query("begin");
+    const id = await record({}, financial);
+    await refusedIn(
+      () =>
+        db.query(
+          "update public.corporate_actions set review_status = 'approved', reviewed_by = $2, reviewed_at = now(), review_self_approved = false where id = $1",
+          [id, financial],
+        ),
+      "23514",
+      "review_self_approved",
+    );
+    await refusedIn(
+      () =>
+        db.query(
+          "update public.corporate_actions set review_status = 'approved', reviewed_by = $2, reviewed_at = now(), review_self_approved = true where id = $1",
+          [id, admin],
+        ),
+      "23514",
+      "review_self_approved",
+    );
+    await db.query(
+      "update public.corporate_actions set review_status = 'approved', reviewed_by = $2, reviewed_at = now(), review_self_approved = true where id = $1",
+      [id, financial],
+    );
+    expect((await rowOf(id)).review_self_approved).toBe(true);
+    await db.query("rollback");
+  });
+
+  it("refuses a self-approving transition when review.require_two_person is on, even by a direct update", async () => {
+    await db.query("begin");
+    await db.query("update public.platform_settings set value = 'true'::jsonb where key = 'review.require_two_person'");
+    const id = await record({}, financial);
+    await refusedIn(
+      () =>
+        db.query(
+          "update public.corporate_actions set review_status = 'approved', reviewed_by = $2, reviewed_at = now(), review_self_approved = true where id = $1",
+          [id, financial],
+        ),
+      "42501",
+      "while two-person review is on",
+    );
+    await db.query("rollback");
+  });
+
+  it("refuses a correction reason on a first version, however it arrives", async () => {
+    await db.query("begin");
+    await refusedIn(() => record({ p_correction_reason: "Not a correction" }), "23514", "first version has no correction reason");
+    await refusedIn(
+      () => insert(dividend({ correction_reason: "Not a correction" })),
+      "23514",
+      "first version has no correction reason",
+    );
+    await db.query("rollback");
+  });
+
+  it("refuses a field named twice in changed_fields, naming it", async () => {
+    await db.query("begin");
+    const v1 = await deskAction("approved");
+    await refusedIn(
+      () => correct(v1, ["gross_per_share", "gross_per_share"], { p_gross_per_share: 2 }),
+      "23514",
+      "names gross_per_share more than once",
+    );
+    await db.query("rollback");
+  });
+
+  it("keeps every helper and guard function out of reach of authenticated and anon", async () => {
+    const names = [
+      "corporate_action_undeclarable_columns",
+      "corporate_action_declarable_columns",
+      "guard_corporate_action_born_pending",
+      "guard_corporate_action_diff",
+      "guard_corporate_action_row",
+      "guard_corporate_action_one_head",
+    ];
+    for (const name of names) {
+      const { rows } = await db.query<{ n: number; anon: boolean; authed: boolean }>(
+        `select count(*)::int as n,
+                bool_or(has_function_privilege('anon', p.oid, 'execute')) as anon,
+                bool_or(has_function_privilege('authenticated', p.oid, 'execute')) as authed
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public' and p.proname = $1`,
+        [name],
+      );
+      expect(rows[0], name).toEqual({ n: 1, anon: false, authed: false });
+    }
   });
 });

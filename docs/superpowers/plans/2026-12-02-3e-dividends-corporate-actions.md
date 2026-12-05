@@ -444,6 +444,12 @@ git add -u && git commit -m "Stage 3e.3: versions declare what they change; revi
 - Produces: view `public.corporate_action_field_sources` — `(root_action_id, field_name, from_version, document_id, source_page, announcement_id, cited_at)`.
 - Both `security_invoker = true`, so RLS decides what a reader sees.
 
+**Carried in from earlier stages — do not rediscover these:**
+
+- **`corporate_actions` has two self-referencing foreign keys** (`supersedes_id` and `root_action_id`). PostgREST cannot guess which to traverse, so any embed of this table from another needs an explicit **`!hint`**. 3e.1's review established that `supabase/tests/postgrest-embeds.test.ts` needs no entry *yet* — it derives its pairs from the catalogue and scans `lib/data/*.ts`, which has nothing for this table — but this stage is where that changes. Add the entry and the hints together.
+- **Single-headedness is enforced, not assumed.** 3e.3 added a `deferrable initially deferred` constraint trigger allowing at most one `approved` row per `root_action_id`, plus the partial unique index on `(supersedes_id) where review_status <> 'rejected'`. The per-field walk may therefore rely on exactly one published head per chain — but **assert it in a test rather than trusting it**, because the walk is where an ambiguity would surface as a silently wrong citation.
+- **A null `gross_per_share` is unknown, never zero.** 3e.1 deliberately does not require a cash dividend to carry a gross figure, because the version chain exists so a partly-known action can be completed by a later notice. So `net_per_share` must be null when gross is null, just as it is when `wht_rate` is null, and nothing downstream may read a missing figure as 0.
+
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
@@ -456,6 +462,8 @@ describe("published_corporate_actions", () => {
   it("derives net_per_share from gross and wht_rate, basis 'derived'");
   // Review Focus 1
   it("leaves net_per_share null, basis null, when wht_rate is absent");
+  it("leaves net_per_share null when gross_per_share is absent, and never reads it as zero");
+  it("shows exactly one published head per chain, and fails loudly if a chain has two");
 });
 
 describe("corporate_action_field_sources", () => {
