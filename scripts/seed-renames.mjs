@@ -7,20 +7,16 @@
 //
 // What it writes, per company:
 //
-//   1. one company_renames row through record_company_rename, left PENDING. A
-//      reader sees "Formerly …" only after a person approves it, and "the seed
-//      script wrote it" is not an approval.
+//   1. one company_renames row, left PENDING, with the pilot source text. A
+//      reader sees "Formerly …" only after a person approves it against the
+//      uploaded notice; "the seed script wrote it" is not an approval.
 //   2. one CLOSED instrument_identifiers row on the company's equity
 //      instrument, carrying the former NGX symbol with valid_to set to the day
 //      before the rename took effect. The current symbol row is never touched.
 //
-// What it refuses to do. A rename is a published claim about a real company, so
-// it cites the exchange's own notice. If that bulletin is not in `documents` as
-// an approved row with a verified licence class, or its page has not been
-// confirmed against the bulletin text, this script prints what to upload and
-// exits without writing anything at all — not even the renames it could have
-// written. A half-seeded pair is worse than none, and inventing a source is the
-// one thing this platform must never do.
+// What it refuses to do. It cannot approve or publish a rename. The database
+// permits approval only when an approved, licensed document with a page or a
+// published announcement has been attached by a person.
 //
 // On valid_from, which is a forced placeholder. instrument_identifiers.valid_from
 // is NOT NULL, and nobody published the day on which these companies first
@@ -73,21 +69,22 @@ export function projectRefOf(url) {
 }
 
 /**
- * Every rename the pilot list carries, as rows to write. Reads the `rename`
- * block rather than deriving anything: former_slug is data somebody checked,
- * not a slugification rule that might change under the redirect.
+ * Every rename the pilot list carries, as rows to write. Identity evidence is
+ * sourced from priorName/priorTicker/source; only the effective-date precision
+ * and checked former address are carried in the per-entry implementation note.
  */
 export function planRenames(pilot) {
   return (pilot.companies ?? [])
-    .filter((company) => company.rename)
+    .filter((company) => company.priorName && company.priorTicker && company.source && company.rename)
     .map((company) => {
       const rename = company.rename;
       return {
         companyName: company.name,
         ticker: company.ticker,
-        formerName: rename.formerName,
+        formerName: company.priorName,
         formerSlug: rename.formerSlug,
-        formerTicker: rename.formerTicker ?? null,
+        formerTicker: company.priorTicker,
+        sourceReference: company.source,
         effectiveOn: rename.effectiveOn,
         effectivePrecision: rename.effectivePrecision,
         note: rename.note ?? null,
@@ -101,63 +98,6 @@ export function planRenames(pilot) {
     });
 }
 
-/**
- * The document that evidences one planned rename, or null. Matched on the
- * bulletin's own reference appearing in the title, against the company itself or
- * against no company — an exchange-wide bulletin belongs to neither.
- *
- * @param {{ document: { reference: string } }} entry
- * @param {Array<{ id: string, title: string|null, company_id: string|null, review_status: string, licence_class: string }>} documents
- * @param {string|null} [companyId]
- */
-export function findSourceDocument(entry, documents, companyId = null) {
-  const reference = entry.document.reference.toLowerCase();
-  return (
-    documents.find(
-      (doc) =>
-        (doc.title ?? "").toLowerCase().includes(reference) &&
-        (doc.company_id === null || companyId === null || doc.company_id === companyId),
-    ) ?? null
-  );
-}
-
-/**
- * What stands between this plan and a writable rename, one line per problem.
- * Empty means every rename can be written; anything else means none are.
- */
-export function missingSources(plan, documents) {
-  const problems = [];
-  for (const entry of plan) {
-    const doc = findSourceDocument(entry, documents);
-    const describe = (problem) => ({
-      company: entry.companyName,
-      reference: entry.document.reference,
-      kind: entry.document.kind,
-      problem,
-    });
-    if (!doc) {
-      problems.push(describe("not in documents — upload the bulletin and have it reviewed"));
-      continue;
-    }
-    if (doc.review_status !== "approved") {
-      problems.push(describe(`uploaded but ${doc.review_status} — approve it on the documents desk`));
-      continue;
-    }
-    if (doc.licence_class === "unverified") {
-      problems.push(describe("licence class is unverified — a rename cannot cite it"));
-      continue;
-    }
-    if (!entry.document.page) {
-      problems.push(
-        describe(
-          `page not recorded — read the change-of-name wording in the bulletin and set rename.document.page in ${PILOT}`,
-        ),
-      );
-    }
-  }
-  return problems;
-}
-
 // ---------------------------------------------------------------------------
 // Everything below runs only when this file is the entry point.
 // ---------------------------------------------------------------------------
@@ -167,21 +107,6 @@ function envValue(name) {
     .split(/\r?\n/)
     .find((l) => l.trim().startsWith(`${name}=`));
   return line ? line.trim().slice(name.length + 1).trim().replace(/^["']|["']$/g, "") : "";
-}
-
-function printUploadList(problems) {
-  console.log("");
-  console.log("Nothing was written. Each rename cites the exchange's notice, and these are not usable yet:");
-  console.log("");
-  for (const problem of problems) {
-    console.log(`  ${problem.reference}`);
-    console.log(`    for        ${problem.company}`);
-    console.log(`    document   kind "${problem.kind}", titled so the reference appears in the title`);
-    console.log(`    source URL the bulletin's own page on the exchange's site, pasted when uploading`);
-    console.log(`    problem    ${problem.problem}`);
-    console.log("");
-  }
-  console.log("Upload each through the documents desk, approve it, then run this again.");
 }
 
 async function main() {
@@ -226,9 +151,9 @@ async function main() {
   }
 
   if (!confirm) {
-    console.log('Renames are written pending review: a reader sees no "Formerly" line until somebody approves it.');
+    console.log('Renames are written pending review; the cited notice must be reviewed before approval and display.');
     console.log(
-      `Run \`npm run seed:renames -- --confirm --project=${SFI_DEV_PROJECT_REF}\` once the bulletins are uploaded and approved.`,
+      `Run \`npm run seed:renames -- --confirm --project=${SFI_DEV_PROJECT_REF}\` to write the pending rename records.`,
     );
     process.exit(0);
   }
@@ -258,22 +183,6 @@ async function main() {
   });
 
   // Every reference the plan cites, checked before a single row is written.
-  const { data: documents, error: documentError } = await admin
-    .from("documents")
-    .select("id, title, company_id, review_status, licence_class")
-    .in("kind", ["circular", "regulatory_filing", "announcement", "other"])
-    .limit(1000);
-  if (documentError) {
-    console.error(`Could not read the documents register: ${documentError.message}`);
-    process.exit(2);
-  }
-
-  const problems = missingSources(plan, documents ?? []);
-  if (problems.length > 0) {
-    printUploadList(problems);
-    process.exit(3);
-  }
-
   const { data: admins, error: adminError } = await admin
     .from("platform_admins")
     .select("user_id")
@@ -304,8 +213,6 @@ async function main() {
       continue;
     }
 
-    const document = findSourceDocument(entry, documents ?? [], company.id);
-
     const { data: existing, error: existingError } = await admin
       .from("company_renames")
       .select("id, review_status")
@@ -323,28 +230,40 @@ async function main() {
       console.log(`  present  ${entry.companyName} — rename already recorded (${existing.review_status}), left alone`);
       present += 1;
     } else {
-      const { data: newId, error } = await admin.rpc("record_company_rename", {
-        actor_user: actor,
-        p_company_id: company.id,
-        p_former_name: entry.formerName,
-        p_former_slug: entry.formerSlug,
-        p_effective_on: entry.effectiveOn,
-        p_effective_precision: entry.effectivePrecision,
-        p_former_symbol: entry.formerTicker,
-        p_former_legal_name: null,
-        p_document_id: document.id,
-        p_source_page: entry.document.page,
-        p_announcement_id: null,
-        p_note: entry.note,
-      });
+      const { data: created, error } = await admin.from("company_renames").insert({
+        company_id: company.id,
+        former_name: entry.formerName,
+        former_slug: entry.formerSlug,
+        former_symbol: entry.formerTicker,
+        effective_on: entry.effectiveOn,
+        effective_precision: entry.effectivePrecision,
+        source_reference: entry.sourceReference,
+        note: entry.note,
+        review_status: "pending",
+        recorded_by: actor,
+      }).select("id").single();
       if (error) {
         console.log(`  FAIL     ${entry.companyName}: ${error.message}`);
         failed += 1;
         continue;
       }
-      renameId = newId;
+      renameId = created.id;
       recorded += 1;
-      console.log(`  recorded ${entry.companyName} — pending review`);
+      console.log(`  recorded ${entry.companyName} — pending review; notice must be uploaded before approval`);
+      const { error: renameAuditError } = await admin.from("audit_logs").insert({
+        actor_user_id: actor,
+        action: "company_rename.recorded",
+        details: {
+          rename_id: renameId,
+          company_id: company.id,
+          former_name: entry.formerName,
+          former_symbol: entry.formerTicker,
+          effective_on: entry.effectiveOn,
+          source_reference: entry.sourceReference,
+          source: "scripts/seed-renames.mjs",
+        },
+      });
+      if (renameAuditError) console.log(`           rename audit entry failed: ${renameAuditError.message}`);
     }
 
     if (!entry.formerTicker) continue;
@@ -401,10 +320,8 @@ async function main() {
     symbols += 1;
     console.log(`           ${entry.formerTicker} closed ${entry.symbolClosedOn}`);
 
-    // record_company_rename audits the rename and names the former symbol; this
-    // names the row that closed it, so the identifier write is not the one act
-    // here without a trail. It is done from outside the function on purpose —
-    // folding the identifier write into the RPC is a migration, not a seed.
+    // Name the row that closed the symbol so this identifier write is not an
+    // unrecorded act. The rename itself has its own audit event above.
     const { error: auditError } = await admin.from("audit_logs").insert({
       actor_user_id: actor,
       action: "company_rename.former_symbol_closed",

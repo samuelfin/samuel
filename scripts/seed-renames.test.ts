@@ -3,8 +3,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   dayBefore,
-  findSourceDocument,
-  missingSources,
   planRenames,
   projectRefOf,
   PILOT_HISTORY_FROM,
@@ -17,10 +15,9 @@ import {
  * are published to readers, so what this file holds the line on is not
  * plumbing:
  *
- *   * the rename block and the prose `source` field cannot drift apart, because
- *     verify:ngx reads one and the seed reads the other;
- *   * a cited bulletin that is missing, unapproved, unlicensed or unpaginated
- *     stops the whole run — never some of it;
+ *   * former identity and source are read from the settled pilot fields;
+ *   * seeds write pending rows, and the database requires reviewed evidence
+ *     before a row can be approved;
  *   * the former symbol's window closes the day before the new name took
  *     effect, so the two never both read as current;
  *   * and the valid_from placeholder never reaches a reader.
@@ -57,26 +54,15 @@ type Plan = ReturnType<typeof planRenames>[number];
 
 const plan: Plan[] = planRenames(pilot);
 
-function approvedDocument(reference: string, overrides: Record<string, unknown> = {}) {
-  return {
-    id: "11111111-1111-1111-1111-111111111111",
-    title: `NGX market bulletin ${reference} — change of name`,
-    company_id: null,
-    review_status: "approved",
-    licence_class: "public_official",
-    ...overrides,
-  };
-}
-
 describe("the renames the seed would write", () => {
   it("is the two the pilot list records, and no others", () => {
     expect(plan.map((entry: Plan) => entry.companyName)).toEqual(["First HoldCo Plc", "HBM Nigeria Plc"]);
-    expect(plan).toHaveLength(pilot.companies.filter((c) => c.rename).length);
+    expect(plan).toHaveLength(pilot.companies.filter((c) => c.priorName && c.priorTicker && c.source).length);
   });
 
   it("cannot drift from the prose source the NGX check reads", () => {
     for (const company of pilot.companies) {
-      if (!company.rename) continue;
+      if (!company.priorName || !company.priorTicker || !company.source || !company.rename) continue;
       const rename = company.rename;
       // The two fields describe one event. If somebody corrects one, this fails
       // rather than letting the seed cite a date nobody published.
@@ -85,6 +71,10 @@ describe("the renames the seed would write", () => {
       expect(company.source, company.name).toContain(rename.document.reference);
       expect(company.source, company.name).toContain(asPublished(rename.effectiveOn));
       expect(company.source, company.name).toContain(rename.formerTicker);
+      const seeded = plan.find((entry: Plan) => entry.companyName === company.name)!;
+      expect(seeded.formerName).toBe(company.priorName);
+      expect(seeded.formerTicker).toBe(company.priorTicker);
+      expect(seeded.sourceReference).toBe(company.source);
     }
   });
 
@@ -153,68 +143,24 @@ describe("the sfi-dev guard", () => {
   });
 });
 
-describe("the source check, which runs before anything is written", () => {
-  it("names every bulletin to upload when the register is empty", () => {
-    const problems = missingSources(plan, []);
-    expect(problems).toHaveLength(2);
-    expect(problems.map((p: { reference: string }) => p.reference)).toEqual([
-      "NGXREG/IRD/MB15/25/03/5",
-      "NGXREG/IRD/MB76/26/07/09",
-    ]);
-    for (const problem of problems) {
-      expect(problem.problem).toContain("not in documents");
-      expect(problem.company).toBeTruthy();
-      expect(problem.kind).toBe("circular");
-    }
+describe("the pending seed and database approval boundary", () => {
+  it("writes pending company_renames rows and leaves approval to the review action", () => {
+    const source = readFileSync(fileURLToPath(new URL("./seed-renames.mjs", import.meta.url)), "utf8");
+    expect(source).toContain('.from("company_renames").insert({');
+    expect(source).toContain('review_status: "pending"');
+    expect(source).toContain("source_reference: entry.sourceReference");
+    expect(source).not.toContain("review_status: \"approved\"");
   });
 
-  it("refuses a bulletin that is uploaded but not yet approved", () => {
-    const documents = plan.map((entry: Plan) =>
-      approvedDocument(entry.document.reference, { review_status: "pending" }),
+  it("allows the pilot source text only while pending and keeps notice evidence at approval", () => {
+    const migration = readFileSync(
+      fileURLToPath(new URL("../supabase/migrations/202612080001_pending_company_rename_sources.sql", import.meta.url)),
+      "utf8",
     );
-    const problems = missingSources(plan, documents);
-    expect(problems).toHaveLength(2);
-    expect(problems[0].problem).toContain("approve it on the documents desk");
+    expect(migration).toContain("review_status = 'pending' and source_reference is not null");
+    expect(migration).toContain("new.review_status = 'approved' and new.document_id is null and new.announcement_id is null");
   });
 
-  it("refuses a bulletin whose licence class is unverified", () => {
-    const documents = plan.map((entry: Plan) =>
-      approvedDocument(entry.document.reference, { licence_class: "unverified" }),
-    );
-    const problems = missingSources(plan, documents);
-    expect(problems).toHaveLength(2);
-    expect(problems[0].problem).toContain("licence class is unverified");
-  });
-
-  it("refuses an approved bulletin whose page has not been confirmed", () => {
-    const documents = plan.map((entry: Plan) => approvedDocument(entry.document.reference));
-    const problems = missingSources(plan, documents);
-    // This is the state the repository is in today: nobody has read the
-    // change-of-name wording, so no page can be cited.
-    expect(problems).toHaveLength(2);
-    for (const problem of problems) expect(problem.problem).toContain("page not recorded");
-  });
-
-  it("is satisfied only when the bulletin is approved, licensed and paginated", () => {
-    const paginated = plan.map((entry: Plan) => ({ ...entry, document: { ...entry.document, page: 1 } }));
-    const documents = paginated.map((entry: Plan) => approvedDocument(entry.document.reference));
-    expect(missingSources(paginated, documents)).toEqual([]);
-  });
-
-  it("matches a bulletin on its own reference, not on a company's name", () => {
-    const entry = plan[0];
-    const other = approvedDocument("NGXREG/IRD/MB99/99/99/9");
-    expect(findSourceDocument(entry, [other])).toBeNull();
-    expect(findSourceDocument(entry, [approvedDocument(entry.document.reference)])).not.toBeNull();
-  });
-
-  it("will not take another company's filing as evidence", () => {
-    const entry = plan[0];
-    const someoneElses = approvedDocument(entry.document.reference, {
-      company_id: "99999999-9999-9999-9999-999999999999",
-    });
-    expect(findSourceDocument(entry, [someoneElses], "11111111-1111-1111-1111-111111111111")).toBeNull();
-  });
 });
 
 describe("the valid_from placeholder", () => {

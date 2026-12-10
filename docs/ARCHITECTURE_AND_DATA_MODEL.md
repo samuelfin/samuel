@@ -199,12 +199,12 @@ security headers, CI); **2a** documents; **2b** announcements; **2c** editorial.
   splice two entities into one. The decisions, with their reasons:
 
   - **A rename is a published claim, so it cites a notice and waits for a
-    person.** A CHECK refuses a rename citing neither an approved document with
-    a page nor a published announcement, and a reader sees nothing until the row
-    is approved. `npm run seed:renames` therefore writes **pending** rows only,
-    and refuses the whole run — printing what to upload — when a cited bulletin
-    is absent, unapproved, unlicensed or its page unconfirmed. Inventing a
-    source would be worse than seeding nothing.
+    person.** A reader sees nothing until the row is approved. `npm run
+    seed:renames` writes **pending** rows from the pilot's `priorName`,
+    `priorTicker` and `source` fields, so the initial record can be queued while
+    the bulletin is still being collected. Approval still requires an approved,
+    licensed document with a confirmed page or a published announcement; the
+    pilot source description alone cannot publish the claim.
   - **The former address and ticker are stored, not derived.** `former_slug` is
     data somebody checked rather than the output of a slugification rule that
     might change under a live redirect, and the former NGX symbol is written to

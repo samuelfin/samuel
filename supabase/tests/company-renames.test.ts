@@ -269,6 +269,34 @@ describe("recording a rename", () => {
 });
 
 describe("reviewing a rename", () => {
+  it("keeps a pilot source description pending and refuses approval without reviewed notice evidence", async () => {
+    await db.query("begin");
+    const { rows } = await db.query<{ id: string }>(
+      `insert into public.company_renames (
+         company_id, former_name, former_symbol, former_slug, effective_on,
+         effective_precision, source_reference, recorded_by
+       ) values ($1, 'Prior Issuer Plc', 'PRIOR', 'prior-issuer', '2026-01-01',
+         'day', 'NGX market bulletin reference pending upload', $2)
+       returning id`,
+      [hbm, analyst],
+    );
+    const id = rows[0].id;
+
+    await asUser(db, reader, async () => {
+      const pending = await db.query<{ count: number }>(
+        "select count(*)::int as count from public.company_renames where id = $1",
+        [id],
+      );
+      expect(pending.rows[0].count).toBe(0);
+    });
+
+    const error = await expectSqlError(
+      db.query("select public.review_company_rename($1, $2, 'approved', 'Checked.')", [id, admin]),
+    );
+    expect(error.message).toMatch(/needs its reviewed notice before approval/);
+    await db.query("rollback");
+  });
+
   it("publishes it, and flags a self-review", async () => {
     await db.query("begin");
     const id = await record();
