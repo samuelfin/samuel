@@ -1,0 +1,47 @@
+# gitleaks configuration for SFI.
+#
+# gitleaks scans every commit in the repository's history (CI job "Secret scan,
+# full history"). It complements scripts/scan-secrets.mjs, which scans only the
+# files tracked today: a secret committed and later deleted is still in history,
+# and still exposed to anyone who can clone the repository.
+#
+# The default gitleaks rule set (several hundred provider formats, generic JWTs,
+# private keys) is kept. The rules below add this stack's own credentials, above
+# all the Supabase secret key, which bypasses row-level security.
+#
+# Suppress a deliberate match by putting `gitleaks:allow` on the same line, or
+# add its fingerprint to .gitleaksignore. Either is a recorded, reviewable act;
+# do not widen the allowlists below to make a finding go away.
+
+title = "SFI"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Supabase secret key (bypasses row-level security)"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{8,}'''
+keywords = ["sb_secret_"]
+
+[[rules]]
+id = "supabase-publishable-key"
+description = "Supabase publishable key committed outside .env.example"
+regex = '''\bsb_publishable_[A-Za-z0-9_-]{8,}'''
+keywords = ["sb_publishable_"]
+
+# Obvious placeholders, matched against the finding itself rather than the whole
+# line: .env.example carries `sb_secret_your_server_key`, and the docs carry
+# illustrative values. Mirrors PLACEHOLDER in scripts/scan-secrets.mjs.
+[[allowlists]]
+description = "Placeholder values"
+regexTarget = "match"
+regexes = ['''(?i)your|example|placeholder|redacted|changeme|dummy|sample|xxxx''']
+
+[[allowlists]]
+description = "Files that define secret patterns or are lockfile noise"
+paths = [
+  '''^scripts/scan-secrets\.mjs$''',
+  '''^\.gitleaks\.toml$''',
+  '''^package-lock\.json$''',
+]

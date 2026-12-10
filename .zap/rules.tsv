@@ -1,0 +1,9 @@
+10020	FAIL	Anti-clickjacking header missing (X-Frame-Options / frame-ancestors; set in next.config.ts and proxy.ts)
+10021	FAIL	X-Content-Type-Options header missing (next.config.ts)
+10038	FAIL	Content-Security-Policy header not set (proxy.ts sets a per-request nonce policy)
+10037	FAIL	Server leaks X-Powered-By (poweredByHeader: false)
+10098	FAIL	Cross-domain misconfiguration (permissive CORS)
+10055	WARN	CSP weaknesses: reviewed by a person, not gated
+10010	WARN	Cookie without HttpOnly: Supabase SSR auth cookies are readable by design
+10096	WARN	Timestamp disclosure: usually build hashes
+90022	WARN	Application error disclosure
