@@ -100,7 +100,7 @@ export interface DeclaredDividend {
   rootActionId: string;
   kind: DividendKind;
   currency: string;
-  grossPerShare: number;
+  grossPerShare: number | null;
   withdrawn: boolean;
 }
 

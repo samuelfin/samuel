@@ -11,10 +11,25 @@ function currencySymbol(code: string): string {
   return CURRENCY_SYMBOLS[code] ?? code;
 }
 
+function decimalPlaces(value: number): number {
+  const s = String(value);
+  const dot = s.indexOf(".");
+  return dot < 0 ? 0 : s.length - dot - 1;
+}
+
 function formatAmount(value: number, currency: string): string {
   const sym = currencySymbol(currency);
-  const formatted = value.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dp = Math.max(2, decimalPlaces(value));
+  const formatted = value.toLocaleString("en-NG", { minimumFractionDigits: dp, maximumFractionDigits: dp });
   return `${sym}${formatted}`;
+}
+
+function toUnits(value: number, scale: number): number {
+  return Math.round(value * scale);
+}
+
+function exactEqual(a: number, b: number, scale: number): boolean {
+  return toUnits(a, scale) === toUnits(b, scale);
 }
 
 export function renderRatio(newShares: number, perExisting: number, type: RatioActionType): string {
@@ -61,7 +76,23 @@ export function reconciliationSentence(args: {
   }
 
   const currency = active.length > 0 ? active[0].currency : withdrawn[0].currency;
-  const grossSum = active.reduce((sum, d) => sum + d.grossPerShare, 0);
+
+  const pendingGross = active.filter((d) => d.grossPerShare == null);
+  if (pendingGross.length > 0) {
+    const pending = pendingGross.length === 1
+      ? "one notice without a gross figure (pending verification)"
+      : `${pendingGross.length} notices without a gross figure (pending verification)`;
+    return (
+      `SFI holds ${noticeCount(active.length)} for FY${financialYear}; ` +
+      `a total is not stated because ${pending}.` +
+      withdrawnClause(withdrawn)
+    );
+  }
+
+  const values = active.map((d) => d.grossPerShare!);
+  const scale = Math.pow(10, Math.max(...values.map(decimalPlaces), filed ? decimalPlaces(filed.value) : 0, 2));
+  const grossSumUnits = values.reduce((sum, v) => sum + toUnits(v, scale), 0);
+  const grossSum = grossSumUnits / scale;
 
   const kindCounts = countKinds(active);
   const duplicateNote = kindCounts.length > 0 ? ` ${kindCounts.join("; ")}.` : "";
@@ -84,7 +115,7 @@ export function reconciliationSentence(args: {
     );
   }
 
-  if (filed.value === grossSum) {
+  if (exactEqual(filed.value, grossSum, scale)) {
     return (
       opening +
       ` The filing reports the same figure.` +

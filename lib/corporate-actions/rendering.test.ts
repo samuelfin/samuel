@@ -131,4 +131,58 @@ describe("reconciliationSentence", () => {
     expect(result).not.toContain("₦4.00");
     expect(result).toContain("withdrawn");
   });
+
+  it("does not state a total when one notice has a null gross", () => {
+    const result = reconciliationSentence({
+      financialYear: 2024,
+      declared: [
+        dividend({ grossPerShare: 2 }),
+        dividend({ grossPerShare: null }),
+      ],
+      filed: { currency: "NGN", value: 5 },
+    });
+    expect(result).toContain("pending verification");
+    expect(result).not.toContain("totalling");
+    expect(result).not.toContain("filing reports");
+  });
+
+  it("does not state a total when all notices have a null gross", () => {
+    const result = reconciliationSentence({
+      financialYear: 2024,
+      declared: [dividend({ grossPerShare: null })],
+      filed: null,
+    });
+    expect(result).toContain("pending verification");
+    expect(result).not.toContain("totalling");
+  });
+
+  it("treats 1.10 + 2.20 as equal to 3.30, not a false discrepancy", () => {
+    const result = reconciliationSentence({
+      financialYear: 2024,
+      declared: [
+        dividend({ grossPerShare: 1.10 }),
+        dividend({ grossPerShare: 2.20 }),
+      ],
+      filed: { currency: "NGN", value: 3.30 },
+    });
+    expect(result).toContain("reports the same figure");
+  });
+
+  it("reports a real difference of 0.01", () => {
+    const result = reconciliationSentence({
+      financialYear: 2024,
+      declared: [dividend({ grossPerShare: 3.29 })],
+      filed: { currency: "NGN", value: 3.30 },
+    });
+    expect(result).toContain("different measures");
+  });
+
+  it("preserves precision beyond 2dp in a reported figure", () => {
+    const result = reconciliationSentence({
+      financialYear: 2024,
+      declared: [dividend({ grossPerShare: 0.125 })],
+      filed: null,
+    });
+    expect(result).toContain("₦0.125");
+  });
 });
