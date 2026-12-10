@@ -2421,6 +2421,23 @@ describe("corporate_action_field_sources", () => {
     );
     expect(fs.rows, "corporate_action_field_sources").toHaveLength(0);
 
+    // Now verify the instrument — both views should light up.
+    await verifyInstrument(unv.instrument);
+
+    const pub2 = await asUser(db, reader, () =>
+      db.query("select id from public.published_corporate_actions where root_action_id = $1", [v1]),
+    );
+    expect(pub2.rows, "published after verification").toHaveLength(1);
+
+    const fs2 = await asUser(db, reader, () =>
+      db.query<{ field_name: string; document_id: string }>(
+        "select field_name, document_id from public.corporate_action_field_sources where root_action_id = $1 and field_name = 'gross_per_share'",
+        [v1],
+      ),
+    );
+    expect(fs2.rows, "field_sources after verification").toHaveLength(1);
+    expect(fs2.rows[0].document_id).toBe(unvDoc);
+
     await db.query("rollback");
   });
 });
