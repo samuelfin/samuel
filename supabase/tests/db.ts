@@ -2,29 +2,77 @@ import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { inject } from "vitest";
 
-const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations/", import.meta.url));
+export const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations/", import.meta.url));
 
 export function migrationFiles(): string[] {
   return readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).sort();
 }
 
-const DUMP_PATH = join(tmpdir(), "sfi-pglite-template.tar");
-const FP_PATH = join(tmpdir(), "sfi-pglite-template.fingerprint");
+export function migrationFingerprint(): string {
+  const files = migrationFiles();
+  const h = createHash("sha256");
+  for (const file of files) {
+    h.update(file);
+    h.update(readFileSync(`${MIGRATIONS_DIR}${file}`, "utf8"));
+  }
+  return h.digest("hex");
+}
+
+export const SUPABASE_STUB = `
+  create role anon nologin;
+  create role authenticated nologin;
+  create role service_role nologin bypassrls;
+  create schema auth;
+  grant usage on schema auth to anon, authenticated, service_role;
+  grant usage on schema public to anon, authenticated, service_role;
+  create table auth.users (
+    id uuid primary key,
+    email text,
+    raw_user_meta_data jsonb not null default '{}'::jsonb
+  );
+  create function auth.uid() returns uuid language sql stable as $$
+    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+  $$;
+  grant execute on function auth.uid() to anon, authenticated, service_role;
+
+  create schema storage;
+  grant usage on schema storage to anon, authenticated, service_role;
+  create table storage.buckets (
+    id text primary key,
+    name text not null,
+    public boolean not null default false,
+    file_size_limit bigint,
+    allowed_mime_types text[],
+    created_at timestamptz not null default now()
+  );
+  create table storage.objects (
+    id uuid primary key default gen_random_uuid(),
+    bucket_id text not null references storage.buckets (id),
+    name text not null,
+    owner uuid,
+    created_at timestamptz not null default now()
+  );
+  grant select, insert, update, delete on storage.objects to anon, authenticated;
+  grant select on storage.buckets to anon, authenticated;
+`;
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    sfiDumpPath: string;
+    sfiFpPath: string;
+  }
+}
 
 export async function createTestDatabase(): Promise<PGlite> {
+  const DUMP_PATH = inject("sfiDumpPath");
+  const FP_PATH = inject("sfiFpPath");
   if (!existsSync(DUMP_PATH) || !existsSync(FP_PATH)) {
     throw new Error("PGlite template dump not found — globalSetup did not run");
   }
   const savedFp = readFileSync(FP_PATH, "utf8");
-  const h = createHash("sha256");
-  for (const file of migrationFiles()) {
-    h.update(file);
-    h.update(readFileSync(`${MIGRATIONS_DIR}${file}`, "utf8"));
-  }
-  const liveFp = h.digest("hex");
+  const liveFp = migrationFingerprint();
   if (savedFp !== liveFp) {
     throw new Error(
       "PGlite template dump is stale — migrations changed since globalSetup ran. " +

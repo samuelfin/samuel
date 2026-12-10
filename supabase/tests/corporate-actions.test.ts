@@ -2027,15 +2027,14 @@ describe("fix round 1", () => {
   });
 
   it("keeps every helper and guard function out of reach of authenticated and anon", async () => {
-    const names = [
+    const denied = [
       "corporate_action_undeclarable_columns",
-      "corporate_action_declarable_columns",
       "guard_corporate_action_born_pending",
       "guard_corporate_action_diff",
       "guard_corporate_action_row",
       "guard_corporate_action_one_head",
     ];
-    for (const name of names) {
+    for (const name of denied) {
       const { rows } = await db.query<{ n: number; anon: boolean; authed: boolean }>(
         `select count(*)::int as n,
                 bool_or(has_function_privilege('anon', p.oid, 'execute')) as anon,
@@ -2046,5 +2045,382 @@ describe("fix round 1", () => {
       );
       expect(rows[0], name).toEqual({ n: 1, anon: false, authed: false });
     }
+
+    // declarable_columns is granted to authenticated (the field-sources view
+    // calls it and PostgreSQL checks EXECUTE as the calling user even for
+    // owner-run views). It only returns column names, so this is safe.
+    const { rows: dc } = await db.query<{ anon: boolean; authed: boolean }>(
+      `select
+         bool_or(has_function_privilege('anon', p.oid, 'execute')) as anon,
+         bool_or(has_function_privilege('authenticated', p.oid, 'execute')) as authed
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and p.proname = 'corporate_action_declarable_columns'`,
+    );
+    expect(dc[0], "corporate_action_declarable_columns").toEqual({ anon: false, authed: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3e.4 — The reader projection and per-field provenance
+// ---------------------------------------------------------------------------
+
+describe("published_corporate_actions", () => {
+  it("shows version 1 while version 2 is pending", async () => {
+    await db.query("begin");
+    const v1 = await record();
+    await review(v1, "approved");
+    const v2 = await correct(v1, ["gross_per_share"], { p_gross_per_share: 5 });
+    // v2 is still pending
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ id: string; version: number; gross_per_share: string }>(
+        "select id, version, gross_per_share from public.published_corporate_actions where root_action_id = $1",
+        [v1],
+      ),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].version).toBe(1);
+    expect(Number(rows[0].gross_per_share)).toBe(1);
+    await db.query("rollback");
+  });
+
+  it("shows version 2 once approved, and only version 2", async () => {
+    await db.query("begin");
+    const v1 = await record();
+    await review(v1, "approved");
+    const v2 = await correct(v1, ["gross_per_share"], { p_gross_per_share: 5 });
+    await review(v2, "approved");
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ id: string; version: number; gross_per_share: string }>(
+        "select id, version, gross_per_share from public.published_corporate_actions where root_action_id = $1",
+        [v1],
+      ),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].version).toBe(2);
+    expect(Number(rows[0].gross_per_share)).toBe(5);
+    await db.query("rollback");
+  });
+
+  it("shows a withdrawn action, marked withdrawn, with its reason", async () => {
+    await db.query("begin");
+    const v1 = await record();
+    await review(v1, "approved");
+    await withdraw(v1, "Notice was retracted");
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ review_status: string; withdrawal_reason: string }>(
+        "select review_status, withdrawal_reason from public.published_corporate_actions where root_action_id = $1",
+        [v1],
+      ),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].review_status).toBe("withdrawn");
+    expect(rows[0].withdrawal_reason).toBe("Notice was retracted");
+    await db.query("rollback");
+  });
+
+  it("never shows a rejected version", async () => {
+    await db.query("begin");
+    const v1 = await record();
+    await review(v1, "rejected", admin, "Bad data");
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ id: string }>(
+        "select id from public.published_corporate_actions where root_action_id = $1",
+        [v1],
+      ),
+    );
+    expect(rows).toHaveLength(0);
+    await db.query("rollback");
+  });
+
+  it("reports net_per_share_basis 'reported' when the notice stated a net figure", async () => {
+    await db.query("begin");
+    const v1 = await record({ p_net_per_share_reported: 0.9, p_gross_per_share: 1, p_wht_rate: 0.1 });
+    await review(v1, "approved");
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ net_per_share: string; net_per_share_basis: string }>(
+        "select net_per_share, net_per_share_basis from public.published_corporate_actions where root_action_id = $1",
+        [v1],
+      ),
+    );
+    expect(Number(rows[0].net_per_share)).toBeCloseTo(0.9);
+    expect(rows[0].net_per_share_basis).toBe("reported");
+    await db.query("rollback");
+  });
+
+  it("derives net_per_share from gross and wht_rate, basis 'derived'", async () => {
+    await db.query("begin");
+    const v1 = await record({ p_gross_per_share: 2, p_wht_rate: 0.1 });
+    await review(v1, "approved");
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ net_per_share: string; net_per_share_basis: string }>(
+        "select net_per_share, net_per_share_basis from public.published_corporate_actions where root_action_id = $1",
+        [v1],
+      ),
+    );
+    expect(Number(rows[0].net_per_share)).toBeCloseTo(1.8);
+    expect(rows[0].net_per_share_basis).toBe("derived");
+    await db.query("rollback");
+  });
+
+  it("leaves net_per_share null, basis null, when wht_rate is absent", async () => {
+    await db.query("begin");
+    const v1 = await record({ p_gross_per_share: 2, p_wht_rate: null });
+    await review(v1, "approved");
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ net_per_share: string | null; net_per_share_basis: string | null }>(
+        "select net_per_share, net_per_share_basis from public.published_corporate_actions where root_action_id = $1",
+        [v1],
+      ),
+    );
+    expect(rows[0].net_per_share).toBeNull();
+    expect(rows[0].net_per_share_basis).toBeNull();
+    await db.query("rollback");
+  });
+
+  it("leaves net_per_share null when gross_per_share is absent, and never reads it as zero", async () => {
+    await db.query("begin");
+    // A ratio action has no gross — ensure the view does not produce 0 for it.
+    const v1 = await record({
+      p_action_type: "bonus_issue",
+      p_dividend_kind: null,
+      p_period_type: null,
+      p_period_end: null,
+      p_currency: null,
+      p_gross_per_share: null,
+      p_wht_rate: null,
+      p_ratio_new: 1,
+      p_ratio_per_existing: 4,
+    });
+    await review(v1, "approved");
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ net_per_share: string | null; net_per_share_basis: string | null }>(
+        "select net_per_share, net_per_share_basis from public.published_corporate_actions where root_action_id = $1",
+        [v1],
+      ),
+    );
+    expect(rows[0].net_per_share).toBeNull();
+    expect(rows[0].net_per_share_basis).toBeNull();
+    await db.query("rollback");
+  });
+
+  it("shows exactly one published head per chain, and fails loudly if a chain has two", async () => {
+    await db.query("begin");
+    // Set up a chain with an approved v2 (v1 superseded).
+    const v1 = await record();
+    await review(v1, "approved");
+    const v2 = await correct(v1, ["gross_per_share"], { p_gross_per_share: 5 });
+    await review(v2, "approved");
+
+    // The view should show exactly one row per root.
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ id: string }>(
+        "select id from public.published_corporate_actions where root_action_id = $1",
+        [v1],
+      ),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe(v2);
+
+    // The deferred constraint trigger (3e.3) prevents two approved heads at commit.
+    // Verify its existence.
+    const { rows: triggers } = await db.query<{ tgname: string }>(
+      "select tgname from pg_trigger where tgname = 'corporate_actions_one_head'",
+    );
+    expect(triggers).toHaveLength(1);
+    await db.query("rollback");
+  });
+});
+
+describe("corporate_action_field_sources", () => {
+  it("cites gross_per_share to the results document after a bulletin adds a payment date", async () => {
+    await db.query("begin");
+    // v1: results doc p.118 — declared_on + gross_per_share
+    const resultsDoc = notice; // the standard notice from beforeAll
+    const v1 = await record({
+      p_gross_per_share: 2.5,
+      p_document_id: resultsDoc,
+      p_source_page: 118,
+      p_dates: JSON.stringify({ declared: { on: "2025-02-27", precision: "day" } }),
+    });
+    await review(v1, "approved");
+
+    // v2: NGX bulletin p.2 — payment_on only
+    const bulletinDoc = await makeDocument(testco);
+    const v2 = await correct(
+      v1,
+      ["payment_on", "payment_precision"],
+      {
+        p_gross_per_share: 2.5,
+        p_document_id: bulletinDoc,
+        p_source_page: 2,
+        p_dates: JSON.stringify({
+          declared: { on: "2025-02-27", precision: "day" },
+          payment: { on: "2025-04-15", precision: "day" },
+        }),
+      },
+      "Payment date announced in NGX bulletin",
+    );
+    await review(v2, "approved");
+
+    const rootId = v1; // v1 is the root
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ field_name: string; from_version: number; document_id: string; source_page: number }>(
+        "select field_name, from_version, document_id, source_page from public.corporate_action_field_sources where root_action_id = $1 order by field_name",
+        [rootId],
+      ),
+    );
+
+    const byField = new Map(rows.map((r) => [r.field_name, r]));
+
+    // gross_per_share was set in v1 and unchanged in v2 → cited to results doc
+    const gross = byField.get("gross_per_share");
+    expect(gross).toBeDefined();
+    expect(gross!.from_version).toBe(1);
+    expect(gross!.document_id).toBe(resultsDoc);
+    expect(gross!.source_page).toBe(118);
+
+    // declared_on was set in v1 and unchanged → cited to results doc
+    const declared = byField.get("declared_on");
+    expect(declared).toBeDefined();
+    expect(declared!.from_version).toBe(1);
+    expect(declared!.document_id).toBe(resultsDoc);
+
+    // payment_on was null in v1, set in v2 → cited to bulletin
+    const payment = byField.get("payment_on");
+    expect(payment).toBeDefined();
+    expect(payment!.from_version).toBe(2);
+    expect(payment!.document_id).toBe(bulletinDoc);
+    expect(payment!.source_page).toBe(2);
+
+    await db.query("rollback");
+  });
+
+  it("cites a field to the version that last changed it, not the newest version", async () => {
+    await db.query("begin");
+    const v1 = await record({ p_gross_per_share: 1 });
+    await review(v1, "approved");
+
+    // v2 changes gross
+    const v2 = await correct(v1, ["gross_per_share"], { p_gross_per_share: 2 });
+    await review(v2, "approved");
+
+    // v3 changes wht_rate, leaves gross at 2
+    const doc3 = await makeDocument(testco);
+    const v3 = await correct(v2, ["wht_rate"], {
+      p_gross_per_share: 2,
+      p_wht_rate: 0.1,
+      p_document_id: doc3,
+      p_source_page: 5,
+    });
+    await review(v3, "approved");
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ field_name: string; from_version: number }>(
+        "select field_name, from_version from public.corporate_action_field_sources where root_action_id = $1 order by field_name",
+        [v1],
+      ),
+    );
+    const byField = new Map(rows.map((r) => [r.field_name, r]));
+
+    // gross_per_share changed in v2, unchanged in v3 → cited to v2
+    expect(byField.get("gross_per_share")!.from_version).toBe(2);
+    // wht_rate changed in v3 → cited to v3
+    expect(byField.get("wht_rate")!.from_version).toBe(3);
+    await db.query("rollback");
+  });
+
+  it("cites a twice-changed field to the later of its two changes", async () => {
+    await db.query("begin");
+    const v1 = await record({ p_gross_per_share: 1 });
+    await review(v1, "approved");
+
+    const v2 = await correct(v1, ["gross_per_share"], { p_gross_per_share: 2 });
+    await review(v2, "approved");
+
+    const v3 = await correct(v2, ["gross_per_share"], { p_gross_per_share: 3 });
+    await review(v3, "approved");
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ field_name: string; from_version: number }>(
+        "select field_name, from_version from public.corporate_action_field_sources where root_action_id = $1 and field_name = 'gross_per_share'",
+        [v1],
+      ),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].from_version).toBe(3);
+    await db.query("rollback");
+  });
+
+  it("gives a still-null field no source at all", async () => {
+    await db.query("begin");
+    // Record a dividend with no payment date
+    const v1 = await record({ p_dates: null });
+    await review(v1, "approved");
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ field_name: string }>(
+        "select field_name from public.corporate_action_field_sources where root_action_id = $1 and field_name = 'payment_on'",
+        [v1],
+      ),
+    );
+    expect(rows).toHaveLength(0);
+    await db.query("rollback");
+  });
+
+  it("ignores pending versions when resolving a source", async () => {
+    await db.query("begin");
+    const v1 = await record({ p_gross_per_share: 1 });
+    await review(v1, "approved");
+
+    // v2 changes gross but stays pending
+    const v2 = await correct(v1, ["gross_per_share"], { p_gross_per_share: 5 });
+
+    const { rows } = await asUser(db, reader, () =>
+      db.query<{ field_name: string; from_version: number }>(
+        "select field_name, from_version from public.corporate_action_field_sources where root_action_id = $1 and field_name = 'gross_per_share'",
+        [v1],
+      ),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].from_version).toBe(1);
+    await db.query("rollback");
+  });
+
+  it("returns zero rows for an approved action on an unverified instrument", async () => {
+    await db.query("begin");
+    // Create a company and instrument but do NOT verify the instrument.
+    const unv = await makeCompany("Unverified Co Plc", "unverified-co", "UNVER");
+    const unvDoc = await makeDocument(unv.company);
+
+    const v1 = await record({
+      p_instrument_id: unv.instrument,
+      p_document_id: unvDoc,
+      p_gross_per_share: 3,
+    });
+    await review(v1, "approved");
+
+    // published_corporate_actions: gated by RLS which calls
+    // corporate_action_is_published, requiring a verified instrument.
+    const pub = await asUser(db, reader, () =>
+      db.query("select id from public.published_corporate_actions where root_action_id = $1", [v1]),
+    );
+    expect(pub.rows, "published_corporate_actions").toHaveLength(0);
+
+    // corporate_action_field_sources: gated by the explicit
+    // corporate_action_is_published check in the head CTE.
+    const fs = await asUser(db, reader, () =>
+      db.query("select root_action_id from public.corporate_action_field_sources where root_action_id = $1", [v1]),
+    );
+    expect(fs.rows, "corporate_action_field_sources").toHaveLength(0);
+
+    await db.query("rollback");
   });
 });
