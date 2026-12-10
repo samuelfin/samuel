@@ -9,8 +9,7 @@ export default defineConfig({
     environment: "node",
     include: ["**/*.test.ts"],
     exclude: ["node_modules/**", ".next/**"],
-    // PGlite queries slow under load. The default 5s timeout is marginal for
-    // the metric-calculation views when several workers run in parallel.
+    globalSetup: ["supabase/tests/global-setup.ts"],
     testTimeout: 30_000,
   },
 });

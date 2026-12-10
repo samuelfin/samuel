@@ -1,97 +1,38 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
-
-/**
- * In-process PostgreSQL (PGlite) with the minimum of Supabase the migrations rely on:
- * the anon/authenticated/service_role roles, an `auth.users` table and `auth.uid()`
- * reading the JWT subject from a session setting. Every migration is then applied in
- * filename order, exactly as Supabase would.
- */
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations/", import.meta.url));
-
-const SUPABASE_STUB = `
-  create role anon nologin;
-  create role authenticated nologin;
-  create role service_role nologin bypassrls;
-  create schema auth;
-  grant usage on schema auth to anon, authenticated, service_role;
-  grant usage on schema public to anon, authenticated, service_role;
-  create table auth.users (
-    id uuid primary key,
-    email text,
-    raw_user_meta_data jsonb not null default '{}'::jsonb
-  );
-  create function auth.uid() returns uuid language sql stable as $$
-    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-  $$;
-  grant execute on function auth.uid() to anon, authenticated, service_role;
-
-  create schema storage;
-  grant usage on schema storage to anon, authenticated, service_role;
-  create table storage.buckets (
-    id text primary key,
-    name text not null,
-    public boolean not null default false,
-    file_size_limit bigint,
-    allowed_mime_types text[],
-    created_at timestamptz not null default now()
-  );
-  create table storage.objects (
-    id uuid primary key default gen_random_uuid(),
-    bucket_id text not null references storage.buckets (id),
-    name text not null,
-    owner uuid,
-    created_at timestamptz not null default now()
-  );
-  -- Table privileges are granted on purpose. The storage policies are supposed to
-  -- deny the document bucket through row-level security, so the tests must fail for
-  -- that reason rather than for a missing GRANT.
-  grant select, insert, update, delete on storage.objects to anon, authenticated;
-  grant select on storage.buckets to anon, authenticated;
-`;
 
 export function migrationFiles(): string[] {
   return readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).sort();
 }
 
-function migrationFingerprint(): string {
-  const files = migrationFiles();
+const DUMP_PATH = join(tmpdir(), "sfi-pglite-template.tar");
+const FP_PATH = join(tmpdir(), "sfi-pglite-template.fingerprint");
+
+export async function createTestDatabase(): Promise<PGlite> {
+  if (!existsSync(DUMP_PATH) || !existsSync(FP_PATH)) {
+    throw new Error("PGlite template dump not found — globalSetup did not run");
+  }
+  const savedFp = readFileSync(FP_PATH, "utf8");
   const h = createHash("sha256");
-  h.update(SUPABASE_STUB);
-  for (const file of files) {
+  for (const file of migrationFiles()) {
     h.update(file);
     h.update(readFileSync(`${MIGRATIONS_DIR}${file}`, "utf8"));
   }
-  return h.digest("hex");
-}
-
-let templateDb: PGlite | null = null;
-let templateFingerprint: string | null = null;
-
-async function getTemplate(): Promise<PGlite> {
-  const fp = migrationFingerprint();
-  if (templateDb && templateFingerprint === fp) return templateDb;
-  if (templateDb) await templateDb.close();
-  const db = new PGlite();
-  await db.exec(SUPABASE_STUB);
-  for (const file of migrationFiles()) {
-    try {
-      await db.exec(readFileSync(`${MIGRATIONS_DIR}${file}`, "utf8"));
-    } catch (error) {
-      throw new Error(`Migration ${file} failed: ${(error as Error).message}`);
-    }
+  const liveFp = h.digest("hex");
+  if (savedFp !== liveFp) {
+    throw new Error(
+      "PGlite template dump is stale — migrations changed since globalSetup ran. " +
+      "Re-run the suite to rebuild.",
+    );
   }
-  templateDb = db;
-  templateFingerprint = fp;
-  return db;
-}
-
-export async function createTestDatabase(): Promise<PGlite> {
-  const template = await getTemplate();
-  return template.clone() as Promise<PGlite>;
+  const blob = new Blob([readFileSync(DUMP_PATH)]);
+  return new PGlite({ loadDataDir: blob });
 }
 
 /** Run `fn` as a signed-in user (role `authenticated`, auth.uid() = userId), so RLS applies. */
