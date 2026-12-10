@@ -57,7 +57,24 @@ export function migrationFiles(): string[] {
   return readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith(".sql")).sort();
 }
 
-export async function createTestDatabase(): Promise<PGlite> {
+function migrationFingerprint(): string {
+  const files = migrationFiles();
+  const h = createHash("sha256");
+  h.update(SUPABASE_STUB);
+  for (const file of files) {
+    h.update(file);
+    h.update(readFileSync(`${MIGRATIONS_DIR}${file}`, "utf8"));
+  }
+  return h.digest("hex");
+}
+
+let templateDb: PGlite | null = null;
+let templateFingerprint: string | null = null;
+
+async function getTemplate(): Promise<PGlite> {
+  const fp = migrationFingerprint();
+  if (templateDb && templateFingerprint === fp) return templateDb;
+  if (templateDb) await templateDb.close();
   const db = new PGlite();
   await db.exec(SUPABASE_STUB);
   for (const file of migrationFiles()) {
@@ -67,7 +84,14 @@ export async function createTestDatabase(): Promise<PGlite> {
       throw new Error(`Migration ${file} failed: ${(error as Error).message}`);
     }
   }
+  templateDb = db;
+  templateFingerprint = fp;
   return db;
+}
+
+export async function createTestDatabase(): Promise<PGlite> {
+  const template = await getTemplate();
+  return template.clone() as Promise<PGlite>;
 }
 
 /** Run `fn` as a signed-in user (role `authenticated`, auth.uid() = userId), so RLS applies. */
