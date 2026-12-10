@@ -28,3 +28,7 @@ supabase/.temp/
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
+
+# Exported / downloaded issuer documents. May contain licensed third-party PDFs
+# that must not enter version history.
+exports/
