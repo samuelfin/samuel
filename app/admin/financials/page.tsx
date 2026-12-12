@@ -145,6 +145,9 @@ export default async function FiguresDeskPage({
         <Link className="admin-nav active" href="/admin/financials">
           <i>₦</i> Figures
         </Link>
+        <Link className="admin-nav" href="/admin/corporate-actions">
+          <i>÷</i> Corporate actions
+        </Link>
         <Link className="admin-nav" href="/admin/documents">
           <i>▤</i> Document review
         </Link>

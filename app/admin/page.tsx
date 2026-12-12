@@ -29,6 +29,7 @@ export default async function AdminPage() {
         <Link className="admin-nav" href="/admin/companies"><i>▢</i> Companies</Link>
         <Link className="admin-nav" href="/admin/people"><i>♟</i> Leadership</Link>
         <Link className="admin-nav" href="/admin/financials"><i>₦</i> Figures</Link>
+        <Link className="admin-nav" href="/admin/corporate-actions"><i>÷</i> Corporate actions</Link>
         <Link className="admin-nav" href="/admin/announcements"><i>✉</i> Announcements</Link>
         <Link className="admin-nav" href="/admin/editorial"><i>✎</i> Editorial</Link>
         <div className="admin-nav-label">LATER</div>
