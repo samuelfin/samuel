@@ -1,0 +1,140 @@
+/*
+ * SAMUEL public homepage — light theme.
+ * Scoped under .pub so the dark terminal root tokens are not overridden.
+ */
+.pub{
+  color-scheme:light;
+  --pub-bg:#ffffff;
+  --pub-navy:#0d1b2a;
+  --pub-navy-light:#132238;
+  --pub-gold:#c19b56;
+  --pub-gold-hover:#d3ad67;
+  --pub-text:#1a1f2e;
+  --pub-text-2:#4b5563;
+  --pub-muted:#6b7280;
+  --pub-faint:#9ca3af;
+  --pub-line:#e2e5ea;
+  --pub-line-light:#f0f1f3;
+  --pub-surface:#f3f4f6;
+  --pub-card:#ffffff;
+}
+.pub{background:var(--pub-bg);color:var(--pub-text);font-family:var(--sans);font-size:14px;min-height:100vh;position:relative;z-index:0}
+html:has(.pub){background:#fff}
+html:has(.pub) body{background:#fff}
+
+/* Header */
+.pub-header{background:var(--pub-navy);color:#e8eaed}
+.pub-header-inner{max-width:1200px;margin:0 auto;padding:0 24px}
+.pub-topbar{display:flex;align-items:center;justify-content:space-between;padding:18px 0 14px}
+.pub-brand{display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit}
+.pub-brand-mark{width:38px;height:38px;border:1.5px solid #a08445;border-radius:10px;display:grid;place-items:center;font:700 22px var(--head);color:#d4b164;position:relative}
+.pub-brand-mark span{font-size:12px;position:absolute;right:5px;top:4px}
+.pub-brand-name{display:flex;flex-direction:column;gap:3px}
+.pub-brand-name strong{font:800 13px var(--head);letter-spacing:3px;color:#e9e8e2}
+.pub-brand-name small{font:500 8.5px var(--mono);letter-spacing:1.2px;color:#8a9098}
+.pub-membership{background:var(--pub-gold);color:var(--pub-navy);border:none;border-radius:4px;padding:9px 20px;font:600 11px var(--sans);cursor:pointer;letter-spacing:.4px;text-decoration:none;display:inline-block}
+.pub-membership:hover{background:var(--pub-gold-hover);color:var(--pub-navy)}
+
+/* Nav */
+.pub-nav{display:flex;gap:28px;padding:0 0 14px;font:500 12px var(--sans);letter-spacing:.3px;border-top:1px solid #1e2d3d}
+.pub-nav a{color:#b0b8c4;padding-top:12px;text-decoration:none;transition:color .15s}
+.pub-nav a:hover,.pub-nav a.active{color:#d4b164}
+
+/* Ticker bar */
+.pub-ticker{background:var(--pub-surface);border-bottom:1px solid var(--pub-line)}
+.pub-ticker-inner{max-width:1200px;margin:0 auto;padding:10px 24px;display:flex;gap:0;flex-wrap:wrap}
+.pub-tick{flex:1;min-width:140px;padding:8px 16px;border-right:1px solid #dce0e5}
+.pub-tick:last-child{border-right:none}
+.pub-tick-label{font:600 11px var(--sans);color:var(--pub-text)}
+.pub-tick-sub{font:400 9px var(--sans);color:#7a8290;margin-top:2px}
+
+/* Main grid */
+.pub-main{max-width:1200px;margin:0 auto;padding:24px 24px 40px}
+.pub-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:20px;margin-bottom:20px}
+
+/* Cards */
+.pub-card{border:1px solid var(--pub-line);border-radius:6px;padding:24px 26px;background:var(--pub-card)}
+.pub-card h3{margin:0 0 16px;font:700 14px var(--head);color:var(--pub-navy)}
+.pub-card-dark{background:var(--pub-navy);border:none;border-radius:6px;padding:28px 30px;color:#fff}
+
+/* Special coverage hero */
+.pub-hero{min-height:260px;display:flex;flex-direction:column;justify-content:flex-end}
+.pub-hero-eyebrow{font:600 9px var(--mono);letter-spacing:1.5px;color:var(--pub-gold);margin-bottom:12px}
+.pub-hero h2{margin:0 0 16px;font:700 28px/1.2 var(--head);color:#fff;max-width:380px;text-wrap:balance}
+.pub-hero-bar{width:100px;height:4px;background:var(--pub-gold);border-radius:2px}
+
+/* Brief signup */
+.pub-brief{display:flex;flex-direction:column;gap:14px}
+.pub-brief h3{margin:0;font:700 16px var(--head);color:var(--pub-navy)}
+.pub-brief p{margin:0;font:400 12px/1.6 var(--sans);color:var(--pub-muted)}
+.pub-brief-form{margin-top:auto;display:flex;gap:8px}
+.pub-brief-form input{flex:1;height:36px;border:1px solid #d1d5db;border-radius:4px;padding:0 10px;font:400 11px var(--sans);color:var(--pub-text);outline:none;background:#fff}
+.pub-brief-form input:focus{border-color:#897247;box-shadow:0 0 0 2px #d4ac4d20}
+.pub-brief-form input::placeholder{color:#9ca3af}
+.pub-brief-form button{background:var(--pub-gold);color:var(--pub-navy);border:none;border-radius:4px;padding:0 16px;height:36px;font:600 11px var(--sans);cursor:pointer;white-space:nowrap}
+.pub-brief-form button:hover{background:var(--pub-gold-hover)}
+
+/* Economic snapshot row */
+.pub-snap-row{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--pub-line-light)}
+.pub-snap-row:last-child{border-bottom:none}
+.pub-snap-label{font:400 12px var(--sans);color:var(--pub-text-2)}
+.pub-snap-val{font:500 12px var(--mono);color:var(--pub-faint)}
+
+/* Company intelligence row */
+.pub-company-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--pub-line-light)}
+.pub-company-row:last-child{border-bottom:none}
+.pub-company-name{font:500 12px var(--sans);color:var(--pub-gold);min-width:120px;text-decoration:none}
+.pub-company-name:hover{color:var(--pub-gold-hover)}
+.pub-company-bars{flex:1;display:flex;gap:6px}
+.pub-company-bar{height:6px;background:var(--pub-navy);border-radius:3px}
+
+/* Advertisement */
+.pub-ad{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:180px}
+.pub-ad-label{font:500 9px var(--mono);letter-spacing:1.5px;color:var(--pub-faint);margin-bottom:10px}
+.pub-ad-text{font:500 14px var(--sans);color:var(--pub-muted)}
+
+/* Research & Professional */
+.pub-research-items{display:flex;flex-direction:column;gap:6px;font:400 12px/1.5 var(--sans);color:var(--pub-muted)}
+.pub-pro h3{margin:0 0 8px;font:700 16px var(--head);color:#fff}
+.pub-pro p{margin:0 0 16px;font:400 12px/1.5 var(--sans);color:#8a9098}
+.pub-pro-bar{width:80px;height:4px;background:var(--pub-gold);border-radius:2px}
+
+/* Chart placeholder */
+.pub-chart{width:100%;height:auto}
+
+/* Layout note */
+.pub-layout-note{text-align:center;padding:16px 0;border-top:1px solid var(--pub-line);font:400 11px/1.6 var(--sans);color:var(--pub-faint)}
+
+/* Footer */
+.pub-footer{background:var(--pub-navy);padding:28px 24px}
+.pub-footer-inner{max-width:1200px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.pub-footer-brand{display:flex;align-items:center;gap:10px}
+.pub-footer-brand strong{font:700 11px var(--head);letter-spacing:2px;color:#e9e8e2}
+.pub-footer-brand span{font:400 9px var(--sans);color:#6b7280}
+.pub-footer-links{display:flex;gap:20px;font:400 10px var(--sans)}
+.pub-footer-links a{color:#6b7280;text-decoration:none}
+.pub-footer-links a:hover{color:#b0b8c4}
+
+/* News list */
+.pub-news{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0}
+.pub-news li{padding:11px 0;border-bottom:1px solid var(--pub-line-light)}
+.pub-news li:last-child{border-bottom:none}
+.pub-news a{font:500 12px/1.4 var(--sans);color:var(--pub-text);text-decoration:none}
+.pub-news a:hover{color:var(--pub-gold)}
+.pub-news time{display:block;font:400 10px var(--sans);color:var(--pub-faint);margin-top:3px}
+
+/* Responsive */
+@media(max-width:760px){
+  .pub-topbar{flex-wrap:wrap;gap:12px}
+  .pub-nav{gap:16px;flex-wrap:wrap}
+  .pub-brand-name{display:none}
+  .pub-hero h2{font-size:22px}
+  .pub-brief-form{flex-direction:column}
+  .pub-brief-form input,.pub-brief-form button{width:100%}
+  .pub-company-name{min-width:100px}
+  .pub-footer-inner{flex-direction:column;text-align:center}
+}
+@media(max-width:480px){
+  .pub-tick{min-width:0;padding:8px 10px}
+  .pub-tick-label{font-size:10px}
+}
