@@ -77,6 +77,7 @@ describe("migrations", () => {
       "202612020007_the_verifier_names_the_ticker.sql",
       "202612080001_pending_company_rename_sources.sql",
       "202612100001_corporate_action_projection.sql",
+      "202612130001_public_offers.sql",
     ]);
   });
 });
