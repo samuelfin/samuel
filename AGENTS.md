@@ -19,13 +19,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Where the build is
 
-**Done:** foundation, 2a documents, 2b announcements, 2c editorial, 3a company profiles, 3b people and leadership, **3c financial entry desk**, and **3d metrics and charts** in full — the ratio library with human approval of every formula, the calculation views, the five company tabs, charts, the coverage score, the five-year Excel and PDF download, `/methodology`, and recorded company renames with their "Formerly …" surfaces and company search.
+**Done:** foundation, 2a documents, 2b announcements, 2c editorial, 3a company profiles, 3b people and leadership, **3c financial entry desk**, **3d metrics and charts**, and **3e dividends and corporate actions** in full — the ratio library with human approval of every formula, the calculation views, the five company tabs, charts, the coverage score, the five-year Excel and PDF download, `/methodology`, recorded company renames with their "Formerly …" surfaces and company search, the corporate actions register with born-pending guard, versioned corrections, declared-diff trigger, review function, withdrawal with reason, per-field provenance across the version chain, reader projection views with a published predicate, the dividends tab, the corporate actions entry desk at `/admin/corporate-actions`, and 29 permanent attack tests.
 
 **Waiting on a person, not on code:** the two NGX change-of-name bulletins must be uploaded and approved before either seeded rename can be approved or displayed; `npm run seed:renames` records only pending rows from the pilot source text. No economist has reviewed the seeded formulas, so most ratios read "Awaiting approval" by design; and sfi-dev's project ref is in dispute (see `scripts/seed-renames.mjs`).
 
 The eighteen pilot instruments must be **verified** against the NGX directory (through the company desk) before any corporate action can display: a corporate action's published predicate requires it, and no instrument carries that evidence yet.
 
-**Phase 3 order:** 3a profiles → 3b people and leadership → 3c financial entry desk → 3d metrics and charts → **3e dividends and corporate actions** *(next)*. Then 4 IPO centre, 5 public front and accounts (entitlements, Paystack/Flutterwave), 6 pilot launch, 7 Python collectors, 8 AI analyst, 9 data API and market data, 10 scale.
+**Phase 3 complete.** 3a profiles → 3b people and leadership → 3c financial entry desk → 3d metrics and charts → 3e dividends and corporate actions. **Next: Phase 4 IPO centre.** Then 5 public front and accounts (entitlements, Paystack/Flutterwave), 6 pilot launch, 7 Python collectors, 8 AI analyst, 9 data API and market data, 10 scale.
 
 Do not start a phase that has not been approved. Plan first, show the plan, then build.
 
@@ -44,7 +44,7 @@ These are not preferences. Code that breaks one of them is wrong even if it pass
 9. **Flag, don't block.** Self-approval, self-publishing and self-review are allowed while the team is small, but recorded and visible, behind settings that enforce two-person review later. A switch, not a code change.
 10. **Facts and opinion are always labelled:** reported data, calculated metrics, analyst opinion, guest opinion, AI-generated text.
 11. **Approval is a human act.** An adapter, collector or model writes pending rows only — never an approved one.
-12. **Security review every stage:** `/security-review`, `ecc:security-bounty-hunter`, `/code-review high`. Attack tests stay as permanent tests.
+12. **Security review every phase.** After every stage: full test suite, typecheck and attack tests. At the end of every phase, before merging to `main`: `/security-review`, `ecc:security-bounty-hunter`, `/code-review high`. Any stage that touches auth, RLS, permissions or payments is reviewed at that stage. Attack tests stay as permanent tests.
 
 ## Boundaries to build behind
 

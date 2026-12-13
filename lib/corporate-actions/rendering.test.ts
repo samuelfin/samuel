@@ -7,8 +7,12 @@ describe("renderRatio", () => {
     expect(renderRatio(1, 4, "bonus_issue")).toBe("1 new ordinary share for every 4 held");
   });
 
-  it("renders a split as '1 share becomes 5'", () => {
+  it("renders a 1-for-1 split as '1 share becomes 5'", () => {
     expect(renderRatio(5, 1, "share_split")).toBe("1 share becomes 5");
+  });
+
+  it("renders a 3-for-2 split using perExisting", () => {
+    expect(renderRatio(3, 2, "share_split")).toBe("2 shares become 3");
   });
 
   it("renders a consolidation as '5 shares become 1'", () => {
@@ -116,6 +120,20 @@ describe("reconciliationSentence", () => {
       filed: null,
     });
     expect(result).toContain("interim appears 2 times");
+  });
+
+  it("does not say 'totalling ₦0.00' when every dividend for the year was withdrawn", () => {
+    const result = reconciliationSentence({
+      financialYear: 2024,
+      declared: [
+        dividend({ grossPerShare: 3, withdrawn: true }),
+        dividend({ grossPerShare: 1, withdrawn: true }),
+      ],
+      filed: null,
+    });
+    expect(result).toContain("withdrawn");
+    expect(result).not.toContain("totalling");
+    expect(result).not.toContain("₦0.00");
   });
 
   it("excludes a withdrawn dividend from the sum and says it was withdrawn", () => {

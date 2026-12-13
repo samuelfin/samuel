@@ -39,7 +39,7 @@ export function renderRatio(newShares: number, perExisting: number, type: RatioA
     case "rights_issue":
       return `${newShares} new share${newShares === 1 ? "" : "s"} for every ${perExisting} held`;
     case "share_split":
-      return `1 share becomes ${newShares}`;
+      return `${perExisting} share${perExisting === 1 ? "" : "s"} become${perExisting === 1 ? "s" : ""} ${newShares}`;
     case "share_consolidation":
       return `${perExisting} shares become ${newShares}`;
   }
@@ -63,6 +63,13 @@ export function reconciliationSentence(args: {
 
   if (active.length === 0 && withdrawn.length === 0) {
     return `SFI holds no dividend notices for FY${financialYear}.`;
+  }
+
+  if (active.length === 0) {
+    return (
+      `Every dividend notice SFI held for FY${financialYear} has been withdrawn.` +
+      withdrawnClause(withdrawn)
+    );
   }
 
   const currencies = new Set(active.map((d) => d.currency));

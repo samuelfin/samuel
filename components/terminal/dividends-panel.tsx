@@ -242,7 +242,7 @@ export function DividendsPanel({ companyName, statements, metrics, definitions, 
                     </td>
                     <td className="num">
                       {a.whtRate != null
-                        ? `${(a.whtRate * 100).toFixed(0)}%`
+                        ? `${parseFloat((a.whtRate * 100).toPrecision(10))}%`
                         : "Pending verification"}
                     </td>
                     <td className="num">

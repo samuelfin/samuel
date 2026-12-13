@@ -129,17 +129,8 @@ export default function HomePage() {
               <line x1="0" y1="40" x2="500" y2="40" stroke="#f0f1f3" strokeWidth={0.5} />
               <line x1="0" y1="80" x2="500" y2="80" stroke="#f0f1f3" strokeWidth={0.5} />
               <line x1="0" y1="120" x2="500" y2="120" stroke="#f0f1f3" strokeWidth={0.5} />
-              <path
-                d="M0,120 C40,115 80,100 120,95 C160,90 200,70 240,55 C280,40 320,50 360,42 C400,34 440,38 480,30 L500,28"
-                fill="none"
-                stroke="#0d1b2a"
-                strokeWidth={1.5}
-              />
-              <path
-                d="M0,120 C40,115 80,100 120,95 C160,90 200,70 240,55 C280,40 320,50 360,42 C400,34 440,38 480,30 L500,28 L500,160 L0,160 Z"
-                fill="url(#cg)"
-              />
-              <circle cx={500} cy={28} r={3} fill="#0d1b2a" />
+              <line x1="0" y1="80" x2="500" y2="80" stroke="#d1d5db" strokeWidth={1} strokeDasharray="6 4" />
+              <text x="250" y="86" textAnchor="middle" fontSize="12" fill="#9ca3af">No data yet</text>
             </svg>
           </div>
           <div className="pub-card">

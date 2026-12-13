@@ -235,7 +235,19 @@ security headers, CI); **2a** documents; **2b** announcements; **2c** editorial.
     payload and row-level security has already decided what the reader may see;
     this becomes a server-side query behind a request when the universe outgrows
     a page load, and the entry shape does not change when it does.
-- **3e Dividends and corporate actions.** History, dates, charts.
+- **3e Dividends and corporate actions.** The corporate actions register with
+  born-pending guard (no row born in any state but pending), versioned corrections
+  with a declared-diff trigger (the change set must match what actually changed),
+  a review function, withdrawal with a reason, per-field provenance derived at
+  read time from the version chain (not stored redundantly), and reader projection
+  views with a published predicate (instrument must be both approved and verified,
+  every source record must pass `is_displayable_source`). Per-share figures are
+  reported only — SFI records the number the notice states and labels anything it
+  divides out as a derived metric. The entry desk at `/admin/corporate-actions` is
+  gated to `financial_analyst` staff role. Twenty-nine permanent attack tests
+  exercise visibility, role enforcement, append-only mutation guards, declared-diff
+  attacks, cross-company isolation, text injection, numeric boundaries, PostgREST
+  embed leaks and unverified-instrument rejection.
 
 Financial history is **entered by an analyst first, not extracted**. Each figure
 cites the document it came from and the page it appears on, so a reader can check
@@ -507,6 +519,15 @@ around them; do not pick an answer in code.
 | Whether Growth Board segments (Entry / Standard) are shown separately | Whether `listing_board` becomes a CHECK constraint |
 | Budget for the NGX licence, legal advice and hosting this year | Phases 6 and 9 |
 | Whether IR services are offered, and on what independence terms | Revenue model; editorial firewall policy |
+| **Adjusted vs reported per-share history.** Whether SFI ever publishes a bonus/split-adjusted series, whether it is the default or a labelled alternative, and who owns the definition | 3e product scope |
+| **Withholding tax beyond the headline rate.** Treaty rates, FIRS exemptions and pioneer-profit dividends all differ from the statutory 10%. Whether SFI records a per-holder-class breakdown is unsettled | 3e depth; tax-advice question |
+| **May an NGX corporate-action bulletin be republished at all?** Rule 8 is framed around prices; `documents.licence_class` and the read-time gate work, but the terms for NGX bulletins are unconfirmed | 3e display (not the build) |
+| **Scrip and stock dividends.** Not in the type list; whether any pilot company used one in FY2021–FY2025 is unchecked. Adding one is a migration with a test | 3e type list |
+| **A predecessor's dividend record on a successor's tab.** Rule 5 forbids splicing; whether to surface a linked panel is a product call | 3e/5 reader surface |
+| **Who enters corporate actions, and who checks them.** Until answered, every row is self-approved and flagged | 3e staffing |
+| **Does the dividend record count toward the coverage score?** Adding corporate actions changes what the score means | 3d/3e metric scope |
+| **Qualification date, closure of register, ex-date mapping.** Nigerian notices use all three, not always consistently; the mapping needs the financial lead's confirmation | 3e reader surface |
+| **The public corrections log** (V2 §9 item 9): whether corporate actions appear on it, and whether a version chain or a company leads the grouping | Phase 5 |
 
 ## Initial technology direction
 
