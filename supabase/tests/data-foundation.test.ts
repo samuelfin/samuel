@@ -78,6 +78,7 @@ describe("migrations", () => {
       "202612080001_pending_company_rename_sources.sql",
       "202612100001_corporate_action_projection.sql",
       "202612130001_public_offers.sql",
+      "202612130002_public_offer_projection.sql",
     ]);
   });
 });

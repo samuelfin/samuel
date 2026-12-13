@@ -804,4 +804,308 @@ describe("Attack tests", () => {
       expect(err.code).toBe("42501");
     });
   });
+
+  // =========================================================================
+  // Reader projection view tests (Task 2, attack tests 7v–11v)
+  // =========================================================================
+  // These test the reader_* views specifically, complementing the base-table
+  // RLS tests (7a–7e) above. Each has a positive control.
+
+  describe("Reader projection views exist", () => {
+    it("all five views exist", async () => {
+      for (const view of [
+        "reader_public_offers",
+        "reader_public_offer_milestones",
+        "reader_public_offer_documents",
+        "reader_public_offer_risks",
+        "reader_public_offer_channels",
+      ]) {
+        const { rows } = await db.query(
+          "select 1 from information_schema.views where table_schema = 'public' and table_name = $1",
+          [view],
+        );
+        expect(rows.length, `${view} should exist`).toBe(1);
+      }
+    });
+  });
+
+  describe("Reader projection views — published predicate", () => {
+    // Helper: make a fully published IPO via views
+    async function publishedIpoForViews(over: Args = {}) {
+      const offerId = await recordOffer(over);
+      await reviewOffer(offerId, "approved");
+      const offerDocId = await db.query<{ id: string }>(
+        `select public.record_public_offer_document($1, $2, $3, 'regulator_approval', null) as id`,
+        [financial, offerId, doc],
+      );
+      await db.query("select public.review_public_offer_document($1, $2, 'approved')", [
+        offerDocId.rows[0].id, admin,
+      ]);
+      return offerId;
+    }
+
+    it("7v. IPO without regulator doc invisible in reader_public_offers; visible after adding doc", async () => {
+      const offerId = await recordOffer();
+      await reviewOffer(offerId, "approved");
+
+      const hidden = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offers where id = $1", [offerId]),
+      );
+      expect(hidden.rows.length).toBe(0);
+
+      // Positive control: add regulator_approval → visible
+      const offerDocId = await db.query<{ id: string }>(
+        `select public.record_public_offer_document($1, $2, $3, 'regulator_approval', null) as id`,
+        [financial, offerId, doc],
+      );
+      await db.query("select public.review_public_offer_document($1, $2, 'approved')", [
+        offerDocId.rows[0].id, admin,
+      ]);
+      const visible = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offers where id = $1", [offerId]),
+      );
+      expect(visible.rows.length).toBe(1);
+    });
+
+    it("8v. secondary offer on unverified instrument invisible; visible after verification", async () => {
+      // Create a second company for a rights issue — instrument not yet verified
+      const co2 = await makeCompany("Secondary Offer Corp Plc", "secondary-offer-corp", "SECOFF");
+      const doc2 = await makeDocument(co2.company);
+
+      const offerId = await recordOffer({
+        p_company_id: co2.company,
+        p_offer_type: "rights_issue",
+        p_offer_name: "Secondary Offer Corp Rights Issue",
+        p_document_id: doc2,
+      });
+      await reviewOffer(offerId, "approved");
+
+      // Instrument not verified → invisible through the view
+      const hidden = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offers where id = $1", [offerId]),
+      );
+      expect(hidden.rows.length).toBe(0);
+
+      // Positive control: verify the instrument → visible
+      await db.query(
+        `select public.verify_instrument($1, $2, 'SECOFF', 'https://ngxgroup.com/listing/SECOFF', null, null, $3, null)`,
+        [co2.instrument, admin, new Date().toISOString()],
+      );
+      const visible = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offers where id = $1", [offerId]),
+      );
+      expect(visible.rows.length).toBe(1);
+    });
+
+    it("9v. licence lapse hides offer from reader_public_offers; visible before lapse", async () => {
+      const offerId = await publishedIpoForViews();
+
+      // Positive control: visible while licence active
+      const visible = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offers where id = $1", [offerId]),
+      );
+      expect(visible.rows.length).toBe(1);
+
+      // Deactivate dataset → hidden
+      await db.query("update public.datasets set is_active = false where id = 'companies.documents'");
+      const hidden = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offers where id = $1", [offerId]),
+      );
+      expect(hidden.rows.length).toBe(0);
+
+      // Restore
+      await db.query("update public.datasets set is_active = true where id = 'companies.documents'");
+    });
+
+    it("10v. pending channel never appears in reader_public_offer_channels", async () => {
+      const offerId = await publishedIpoForViews();
+      await db.query(
+        "select public.set_platform_setting('ipo.show_participation_channels', 'true'::jsonb, $1)",
+        [admin],
+      );
+
+      // Record a channel but do NOT approve it
+      await db.query<{ id: string }>(
+        `select public.record_public_offer_channel($1, $2, 'Pending Broker', 'stockbroker', null, $3, 1, null) as id`,
+        [financial, offerId, doc],
+      );
+
+      const hidden = await asUser(db, reader, () =>
+        db.query<{ id: string }>(
+          "select id from public.reader_public_offer_channels where offer_id = $1",
+          [offerId],
+        ),
+      );
+      expect(hidden.rows.length).toBe(0);
+
+      // Positive control: approve the channel → visible
+      const pending = await db.query<{ id: string }>(
+        "select id from public.public_offer_participation_channels where offer_id = $1 and review_status = 'pending'",
+        [offerId],
+      );
+      await db.query("select public.review_public_offer_channel($1, $2, 'approved')", [
+        pending.rows[0].id, admin,
+      ]);
+      const visible = await asUser(db, reader, () =>
+        db.query<{ id: string }>(
+          "select id from public.reader_public_offer_channels where offer_id = $1",
+          [offerId],
+        ),
+      );
+      expect(visible.rows.length).toBe(1);
+
+      // Reset
+      await db.query(
+        "select public.set_platform_setting('ipo.show_participation_channels', 'false'::jsonb, $1)",
+        [admin],
+      );
+    });
+
+    it("11v. channel settings switch hides approved channels from reader_public_offer_channels", async () => {
+      const offerId = await publishedIpoForViews();
+      const chanId = await db.query<{ id: string }>(
+        `select public.record_public_offer_channel($1, $2, 'Visible Broker', 'stockbroker', null, $3, 1, null) as id`,
+        [financial, offerId, doc],
+      );
+      await db.query("select public.review_public_offer_channel($1, $2, 'approved')", [
+        chanId.rows[0].id, admin,
+      ]);
+
+      // Switch off → invisible
+      await db.query(
+        "select public.set_platform_setting('ipo.show_participation_channels', 'false'::jsonb, $1)",
+        [admin],
+      );
+      const hidden = await asUser(db, reader, () =>
+        db.query<{ id: string }>(
+          "select id from public.reader_public_offer_channels where offer_id = $1",
+          [offerId],
+        ),
+      );
+      expect(hidden.rows.length).toBe(0);
+
+      // Positive control: switch on → visible
+      await db.query(
+        "select public.set_platform_setting('ipo.show_participation_channels', 'true'::jsonb, $1)",
+        [admin],
+      );
+      const visible = await asUser(db, reader, () =>
+        db.query<{ id: string }>(
+          "select id from public.reader_public_offer_channels where offer_id = $1",
+          [offerId],
+        ),
+      );
+      expect(visible.rows.length).toBe(1);
+
+      // Reset
+      await db.query(
+        "select public.set_platform_setting('ipo.show_participation_channels', 'false'::jsonb, $1)",
+        [admin],
+      );
+    });
+
+    it("milestones and risks visible through views when parent offer is published", async () => {
+      const offerId = await publishedIpoForViews();
+
+      const msId = await db.query<{ id: string }>(
+        `select public.record_public_offer_milestone($1, $2, 'opening', '2027-04-01', 'day', $3, 1, null) as id`,
+        [financial, offerId, doc],
+      );
+      await db.query("select public.review_public_offer_milestone($1, $2, 'approved')", [
+        msId.rows[0].id, admin,
+      ]);
+
+      const riskId = await db.query<{ id: string }>(
+        `select public.record_public_offer_risk($1, $2, 'market', 'Fictional risk for view test', $3, 1, null) as id`,
+        [financial, offerId, doc],
+      );
+      await db.query("select public.review_public_offer_risk($1, $2, 'approved')", [
+        riskId.rows[0].id, admin,
+      ]);
+
+      // Positive control: reader sees milestones and risks through views
+      const milestones = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offer_milestones where offer_id = $1", [offerId]),
+      );
+      expect(milestones.rows.length).toBe(1);
+
+      const risks = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offer_risks where offer_id = $1", [offerId]),
+      );
+      expect(risks.rows.length).toBe(1);
+    });
+
+    it("documents visible through reader_public_offer_documents when parent is published", async () => {
+      const offerId = await publishedIpoForViews();
+
+      // The regulator_approval doc was already added by publishedIpoForViews
+      const docs = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offer_documents where offer_id = $1", [offerId]),
+      );
+      expect(docs.rows.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it("pending offer never appears in reader_public_offers", async () => {
+      const offerId = await recordOffer();
+
+      const hidden = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offers where id = $1", [offerId]),
+      );
+      expect(hidden.rows.length).toBe(0);
+    });
+
+    it("rejected offer never appears in reader_public_offers", async () => {
+      const offerId = await recordOffer();
+      await reviewOffer(offerId, "rejected", admin, "Not ready");
+
+      const hidden = await asUser(db, reader, () =>
+        db.query<{ id: string }>("select id from public.reader_public_offers where id = $1", [offerId]),
+      );
+      expect(hidden.rows.length).toBe(0);
+    });
+
+    it("withdrawn channel excluded from reader_public_offer_channels", async () => {
+      const offerId = await publishedIpoForViews();
+      await db.query(
+        "select public.set_platform_setting('ipo.show_participation_channels', 'true'::jsonb, $1)",
+        [admin],
+      );
+
+      const chanId = await db.query<{ id: string }>(
+        `select public.record_public_offer_channel($1, $2, 'Withdrawn Broker', 'stockbroker', null, $3, 1, null) as id`,
+        [financial, offerId, doc],
+      );
+      await db.query("select public.review_public_offer_channel($1, $2, 'approved')", [
+        chanId.rows[0].id, admin,
+      ]);
+
+      // Visible while approved
+      const before = await asUser(db, reader, () =>
+        db.query<{ id: string }>(
+          "select id from public.reader_public_offer_channels where id = $1",
+          [chanId.rows[0].id],
+        ),
+      );
+      expect(before.rows.length).toBe(1);
+
+      // Withdraw → no longer in reader view
+      await db.query(
+        "select public.withdraw_public_offer_child('public_offer_participation_channels', $1, $2, 'Broker withdrew')",
+        [chanId.rows[0].id, financial],
+      );
+      const after = await asUser(db, reader, () =>
+        db.query<{ id: string }>(
+          "select id from public.reader_public_offer_channels where id = $1",
+          [chanId.rows[0].id],
+        ),
+      );
+      expect(after.rows.length).toBe(0);
+
+      // Reset
+      await db.query(
+        "select public.set_platform_setting('ipo.show_participation_channels', 'false'::jsonb, $1)",
+        [admin],
+      );
+    });
+  });
 });
