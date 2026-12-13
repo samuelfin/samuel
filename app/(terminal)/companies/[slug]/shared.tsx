@@ -33,6 +33,7 @@ export const COMPANY_TABS = [
   { segment: "ratios", label: "Ratios" },
   { segment: "dividends", label: "Dividends" },
   { segment: "annual-reports", label: "Annual Reports" },
+  { segment: "ipo", label: "IPO" },
 ] as const;
 
 export type CompanyTab = (typeof COMPANY_TABS)[number]["segment"];
