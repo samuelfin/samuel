@@ -11,9 +11,9 @@ function unique<T>(values: T[]) {
 
 describe("modules", () => {
   it("has the navigation modules from the brief, with unique codes and routes", () => {
-    // Twelve from the original brief, plus Leadership at 3b and Methodology
-    // at 3d, where the first calculated figures appear.
-    expect(MODULES).toHaveLength(14);
+    // Twelve from the original brief, plus Leadership at 3b, Methodology
+    // at 3d, and IPO Centre at 4.
+    expect(MODULES).toHaveLength(15);
     expect(unique(MODULES.map((m) => m.code))).toBe(true);
     expect(unique(MODULES.map((m) => m.href))).toBe(true);
   });
