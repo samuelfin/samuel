@@ -17,8 +17,8 @@ import {
   offerReviewSummary,
   isSelfReviewed,
 } from "@/lib/public-offers/corrections";
-import { priceDescription, OFFER_TYPE_DISPLAY, SECURITY_TYPE_DISPLAY } from "@/lib/public-offers/rendering";
-import type { DeskOfferVersion, OfferChain, OfferType, SecurityType } from "@/lib/public-offers/types";
+import { priceDescription, OFFER_TYPE_DISPLAY, SECURITY_TYPE_DISPLAY, POST_LISTING_DISPLAY } from "@/lib/public-offers/rendering";
+import type { DeskOfferVersion, OfferChain, OfferType, PostListingStatus, SecurityType } from "@/lib/public-offers/types";
 import type { DeskCompany, DeskDocument } from "@/lib/data/public-offers-desk";
 
 const EMPTY: PublicOfferActionState = {};
@@ -191,6 +191,37 @@ export function OfferEntryForm({
           <input type="text" name="minApplicationValue" className="form-input" defaultValue={correcting?.minApplicationValue ?? ""} />
         </label>
       </div>
+
+      <div className="field-row">
+        <label className="field-label">
+          Expected proceeds low
+          <input type="text" name="expectedProceedsLow" className="form-input" defaultValue={correcting?.expectedProceedsLow ?? ""} />
+        </label>
+        <label className="field-label">
+          Expected proceeds high
+          <input type="text" name="expectedProceedsHigh" className="form-input" defaultValue={correcting?.expectedProceedsHigh ?? ""} />
+        </label>
+        <label className="field-label">
+          Proceeds currency
+          <input
+            type="text"
+            name="proceedsCurrency"
+            className="form-input"
+            maxLength={3}
+            defaultValue={correcting?.proceedsCurrency ?? "NGN"}
+          />
+        </label>
+      </div>
+
+      <label className="field-label">
+        Post-listing status
+        <select name="postListingStatus" className="form-input" defaultValue={correcting?.postListingStatus ?? ""}>
+          <option value="">Not yet known</option>
+          {(Object.entries(POST_LISTING_DISPLAY) as [PostListingStatus, string][]).map(([k, v]) => (
+            <option key={k} value={k}>{v}</option>
+          ))}
+        </select>
+      </label>
 
       <label className="field-label">
         Source document

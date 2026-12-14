@@ -8,6 +8,7 @@ import {
   offerFieldLabel,
   OFFER_TYPE_LABELS,
   STATUS_LABELS,
+  CORRECTABLE_OFFER_FIELDS,
 } from "./corrections";
 import type { DeskOfferVersion } from "./types";
 
@@ -155,6 +156,20 @@ describe("isSelfReviewed", () => {
   it("false when different people", () => {
     const v = version({ reviewStatus: "approved", reviewedBy: OTHER, recordedBy: ME });
     expect(isSelfReviewed(v)).toBe(false);
+  });
+});
+
+describe("CORRECTABLE_OFFER_FIELDS", () => {
+  it("excludes offer_type and security_type (immutable in the declared-diff trigger)", () => {
+    expect(CORRECTABLE_OFFER_FIELDS).not.toContain("offer_type");
+    expect(CORRECTABLE_OFFER_FIELDS).not.toContain("security_type");
+  });
+
+  it("includes expected-proceeds and post-listing-status fields added to the form", () => {
+    expect(CORRECTABLE_OFFER_FIELDS).toContain("expected_proceeds_low");
+    expect(CORRECTABLE_OFFER_FIELDS).toContain("expected_proceeds_high");
+    expect(CORRECTABLE_OFFER_FIELDS).toContain("proceeds_currency");
+    expect(CORRECTABLE_OFFER_FIELDS).toContain("post_listing_status");
   });
 });
 

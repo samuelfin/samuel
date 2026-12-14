@@ -102,9 +102,10 @@ Build order follows depth on listed companies, not breadth of asset class.
 its shape, with what each phase means for the code.
 
 **Done** — foundation (app shell, auth, schema, source registry, provenance,
-security headers, CI); **2a** documents; **2b** announcements; **2c** editorial.
+security headers, CI); **2a** documents; **2b** announcements; **2c** editorial;
+**Phase 3** company intelligence (3a–3e); **Phase 4** IPO centre.
 
-**Phase 3 — Company intelligence** (in progress)
+**Phase 3 — Company intelligence** *(done)*
 
 - **3a Profiles.** Admin registry desk, company pickers on the document,
   announcement and editorial desks, `/companies` directory, `/companies/[slug]`,
@@ -281,8 +282,16 @@ settles the question its exclusion was pending.
 
 **Later phases**
 
-4. **IPO centre.** Offers, versioned timelines, prospectus library, risks with
-   page references, authorised channels only, post-listing status, IPO calendar.
+4. **IPO centre** *(done)*. Five tables (`public_offers`, milestones, documents,
+   risks, channels) with born-pending guard, declared-diff trigger,
+   one-approved-head constraint, review and withdrawal functions, two published
+   predicates (IPO path: approved regulator-approval or exchange-notice document;
+   secondary-offer path: NGX instrument verification), participation channels
+   gated behind `ipo.show_participation_channels` setting (admin-only,
+   audit-logged, off by default pending ISA 2025 counsel), reader projection
+   views, the entry desk at `/admin/public-offers`, the company IPO tab at
+   `/companies/[slug]/ipo`, and the IPO Centre index at `/ipo`. Forty SQL tests
+   and 68 lib tests (1 550 total). No recommendation wording anywhere.
 5. **Public front and accounts.** The public homepage (no login), free
    registration, **entitlements with Paystack/Flutterwave subscriptions**,
    watchlists, email alerts, methodology and corrections pages, mobile-first and

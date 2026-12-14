@@ -17,8 +17,6 @@ export const STATUS_LABELS: Readonly<Record<ReviewStatus, string>> = {
 
 export const OFFER_FIELD_LABELS: Readonly<Record<string, string>> = {
   offer_name: "offer name",
-  offer_type: "offer type",
-  security_type: "security type",
   price_low: "price range low",
   price_high: "price range high",
   price_fixed: "fixed price",

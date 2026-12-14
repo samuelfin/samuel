@@ -13,7 +13,7 @@ export interface PublicOfferActionState {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AMOUNT = /^\d+(\.\d+)?$/;
-const WHOLE = /^[1-9]\d{0,8}$/;
+const WHOLE = /^[1-9]\d{0,17}$/;
 const PAGE = /^[1-9]\d{0,4}$/;
 
 function field(form: FormData, name: string): string {
@@ -75,6 +75,17 @@ export async function recordOffer(
   const supersedesId = field(form, "supersedesId");
   const changedFields = form.getAll("changedFields").filter((v): v is string => typeof v === "string");
 
+  const exact: Record<string, string | null> = {
+    priceLow: priceLowRaw || null,
+    priceHigh: priceHighRaw || null,
+    priceFixed: priceFixedRaw || null,
+    unitsOffered: unitsRaw || null,
+    minApplicationUnits: minUnitsRaw || null,
+    minApplicationValue: minValueRaw || null,
+    expectedProceedsLow: proceedsLowRaw || null,
+    expectedProceedsHigh: proceedsHighRaw || null,
+  };
+
   const input = {
     companyId: field(form, "companyId"),
     offerType: field(form, "offerType"),
@@ -112,15 +123,15 @@ export async function recordOffer(
     p_offer_type: value.offerType,
     p_security_type: value.securityType,
     p_offer_name: value.offerName,
-    p_price_low: value.priceLow,
-    p_price_high: value.priceHigh,
-    p_price_fixed: value.priceFixed,
+    p_price_low: exact.priceLow,
+    p_price_high: exact.priceHigh,
+    p_price_fixed: exact.priceFixed,
     p_price_currency: value.priceCurrency,
-    p_units_offered: value.unitsOffered,
-    p_min_application_units: value.minApplicationUnits,
-    p_min_application_value: value.minApplicationValue,
-    p_expected_proceeds_low: value.expectedProceedsLow,
-    p_expected_proceeds_high: value.expectedProceedsHigh,
+    p_units_offered: exact.unitsOffered,
+    p_min_application_units: exact.minApplicationUnits,
+    p_min_application_value: exact.minApplicationValue,
+    p_expected_proceeds_low: exact.expectedProceedsLow,
+    p_expected_proceeds_high: exact.expectedProceedsHigh,
     p_proceeds_currency: value.proceedsCurrency,
     p_post_listing_status: value.postListingStatus,
     p_document_id: value.documentId,
