@@ -27,8 +27,8 @@ html:has(.pub) body{background:#fff}
 .pub-header-inner{max-width:1200px;margin:0 auto;padding:0 24px}
 .pub-topbar{display:flex;align-items:center;justify-content:space-between;padding:18px 0 14px}
 .pub-brand{display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit}
-.pub-brand-mark{width:38px;height:38px;border:1.5px solid #a08445;border-radius:10px;display:grid;place-items:center;font:700 22px var(--head);color:#d4b164;position:relative}
-.pub-brand-mark span{font-size:12px;position:absolute;right:5px;top:4px}
+.pub-brand-mark{width:46px;height:42px;flex:none;display:block;border:0;border-radius:0;color:transparent;font-size:0;background:url('/samuel-mark.svg') center/contain no-repeat}
+.pub-brand-mark span{display:none}
 .pub-brand-name{display:flex;flex-direction:column;gap:3px}
 .pub-brand-name strong{font:800 13px var(--head);letter-spacing:3px;color:#e9e8e2}
 .pub-brand-name small{font:500 8.5px var(--mono);letter-spacing:1.2px;color:#8a9098}
@@ -155,7 +155,7 @@ html:has(.pub) body{background:#fff}
 .pub-header{background:#101d28}
 .pub-header-inner{max-width:1420px;padding:0 48px}
 .pub-topbar{padding:20px 0 17px}
-.pub-brand-mark{width:42px;height:42px;border-radius:50%;border-color:#c49d54;color:#dfba70}
+.pub-brand-mark{width:46px;height:42px;border-radius:0;border-color:transparent;color:transparent}
 .pub-brand-name strong{font-size:14px;letter-spacing:3.4px}
 .pub-brand-name small{font-size:9px;letter-spacing:1.5px}
 .pub-membership{border-radius:2px;background:#d6b36e;padding:11px 18px;font-size:11px;text-transform:uppercase;letter-spacing:.8px}
@@ -279,7 +279,9 @@ html:has(.pub) body{background:#fff}
 .pub-header{background:var(--pub-navy)}
 .pub-header-inner{max-width:1420px}
 .pub-topbar{padding:17px 0 15px}
-.pub-brand-mark{border-radius:10px;border-color:var(--pub-gold);color:var(--pub-gold)}
+.pub-brand-mark{border-radius:0;border-color:transparent;color:transparent}
+.pub-brand-name strong{font-size:13px;letter-spacing:1.4px}
+.pub-brand-name small{font-size:9px;letter-spacing:1.6px}
 .pub-header-actions{display:flex;align-items:center;gap:20px}
 .pub-enterprise-link{color:#d6dee6;text-decoration:none;font-size:11px;letter-spacing:.35px}
 .pub-enterprise-link:hover{color:var(--pub-gold)}
@@ -436,3 +438,5 @@ html:has(.pub) body{background:#fff}
 .pub-footer-brand span{font-size:9px}
 @media(max-width:900px){.macro-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.macro-tile:nth-child(3n){border-right:1px solid var(--home-rule)}.macro-tile:nth-child(2n){border-right:0}.macro-tile:nth-last-child(-n+3){border-bottom:1px solid var(--home-rule)}.macro-tile:nth-last-child(-n+2){border-bottom:0}}
 @media(max-width:620px){.market-strip{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:15px}.market-strip-item:nth-child(2){border-right:0}.market-strip-item:nth-child(-n+2){border-bottom:1px solid var(--pub-line)}.market-strip-item{padding:12px}.home-feature-grid,.inflation-highlights,.macro-performance-grid{grid-template-columns:1fr}.home-feature-grid{gap:12px;padding-bottom:26px}.feature-centre-card,.brief-signup-card{min-height:190px;padding:20px}.macro-snapshot{padding:25px 0}.macro-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.macro-tile{padding:12px}.macro-tile strong{font-size:13px}.macro-snapshot .section-title-row h2{font-size:20px}.economic-chart figcaption{flex-direction:column}.coverage-next{align-items:flex-start;flex-direction:column;padding:18px}.coverage-next>div:last-child{gap:12px}.pub-footer{padding:16px 18px}.pub-footer-inner{align-items:flex-start}.pub-footer-brand{align-items:center;text-align:center}.pub-footer-links{justify-content:center;flex-wrap:wrap;gap:10px 14px}}
+@media(max-width:620px){.pub-brand-name{display:flex;gap:2px}.pub-brand-name strong{font-size:10px;letter-spacing:1px}.pub-brand-name small{font-size:8px;letter-spacing:1.2px}.pub-brand{gap:9px}.pub-topbar{flex-wrap:wrap}.pub-header-actions{margin-left:auto}}
+@media(min-width:621px) and (max-width:760px){.pub-brand-name{display:flex}.pub-brand-name strong{font-size:11px;letter-spacing:1px}.pub-brand-name small{font-size:8px;letter-spacing:1.2px}}
