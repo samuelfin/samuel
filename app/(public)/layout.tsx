@@ -18,7 +18,7 @@ const links = [
 export default function PublicLayout({ children }: { children: ReactNode }) {
   return <div className="pub">
     <header className="pub-header"><div className="pub-header-inner">
-      <div className="pub-topbar"><Link href="/" className="pub-brand"><span className="pub-brand-mark">S<span>.</span></span><span className="pub-brand-name"><strong>SAMUEL</strong><small>FINANCIAL INTELLIGENCE</small></span></Link><div className="pub-header-actions"><Link href="/membership" className="pub-enterprise-link">Membership</Link><Link href="/enterprise" className="pub-enterprise-link">Enterprise</Link><Link href="/signup" className="pub-membership">Free account</Link></div></div>
+      <div className="pub-topbar"><Link href="/" className="pub-brand"><span className="pub-brand-mark">S<span>.</span></span><span className="pub-brand-name"><strong>SAMUEL</strong><small>FINANCIAL INTELLIGENCE</small></span></Link><div className="pub-header-actions"><Link href="/membership" className="pub-enterprise-link">Membership</Link><Link href="/enterprise" className="pub-enterprise-link">Enterprise</Link></div></div>
       <nav className="pub-nav" aria-label="Main navigation">{links.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}</nav>
     </div></header>
     <main className="pub-main">{children}</main>
