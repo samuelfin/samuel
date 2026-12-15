@@ -22,6 +22,6 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
       <nav className="pub-nav" aria-label="Main navigation">{links.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}</nav>
     </div></header>
     <main className="pub-main">{children}</main>
-    <footer className="pub-footer"><div className="pub-footer-inner"><div className="pub-footer-brand"><strong>SAMUEL FINANCIAL INTELLIGENCE</strong><span>Independent research. Reliable data. Better-informed decisions.</span></div><nav className="pub-footer-links"><Link href="/methodology">Methodology</Link><Link href="/corrections">Corrections</Link><Link href="/ipo">IPO centre</Link><Link href="/calendar">Economic calendar</Link><Link href="/membership">Membership</Link><Link href="/login">Sign in</Link></nav></div></footer>
+    <footer className="pub-footer"><div className="pub-footer-inner"><div className="pub-footer-brand"><strong>SAMUEL FINANCIAL INTELLIGENCE</strong><span>Independent research. Reliable data. Better-informed decisions.</span></div><nav className="pub-footer-links"><Link href="/methodology">Methodology</Link><Link href="/corrections">Corrections</Link><Link href="/ipo">IPO centre</Link><Link href="/calendar">Economic calendar</Link><Link href="/membership">Membership</Link></nav></div></footer>
   </div>;
 }
