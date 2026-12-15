@@ -50,6 +50,9 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #d8b9
 .auth-form input::placeholder{color:#616d72}
 .auth-submit{height:39px;border:1px solid #b7924e;border-radius:4px;background:#c19b56;color:#17150f;font:600 11px var(--sans);cursor:pointer;margin-top:3px}
 .auth-submit:hover{background:#d3ad67}
+.auth-submit.auth-sso{margin-top:0;background:transparent;border-color:#4b5660;color:#dce2e5}
+.auth-submit.auth-sso:hover{background:#151d24;border-color:#b99552}
+.auth-sso-note{margin:8px 0 0;color:#75818a;font-size:9px;line-height:1.5;text-align:center}
 .auth-submit:disabled{opacity:.55;cursor:wait}
 .auth-submit span{float:right;margin-right:11px;font-size:15px;line-height:14px}
 .reset-link{justify-self:center;margin-top:-4px;border:0;background:transparent;color:#c3a76d;font:10px var(--sans);cursor:pointer}

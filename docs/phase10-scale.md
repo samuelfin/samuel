@@ -23,7 +23,8 @@ complete until each stage has its required human, rights, and deployment gates.
 
 | Stage | Scope | Gate before activation |
 | --- | --- | --- |
-| 10.2 | Institutional seats and SSO | Confirm identity provider, invitation lifecycle, seat rules, audit and recovery behavior. No vendor or pricing choice is encoded here. |
+| 10.2a | SSO sign-in initiation | UI and callback are implemented behind `NEXT_PUBLIC_SFI_ENTERPRISE_SSO_ENABLED=false`. Enable only after Supabase SAML is configured, the work-email domain is registered, and `/auth/callback` is allowlisted. Supabase's project SAML SSO requires a Pro-or-higher project plan. |
+| 10.2b | Institutional seats and team access | Confirm invitation lifecycle, seat rules, audit and recovery behavior. Keep organization membership changes transactional and audited; no vendor or pricing choice is encoded here. |
 | 10.3 | Real-time market stream | Signed NGX agreement covering real-time display, storage, history and redistribution; authorised-vendor status where applicable; provider adapter and kill switch. |
 | 10.4 | SFI indices | Economist-approved methodology, constituents, rebalance rules, source rights and versioning. |
 | 10.5 | Live video | Select and contract a streaming provider; confirm privacy, moderation and editorial review workflow. |
@@ -52,3 +53,4 @@ Next.js standalone server.
 - [Next.js self-hosting guide](https://nextjs.org/docs/app/guides/self-hosting)
 - [Next.js standalone output](https://nextjs.org/docs/pages/api-reference/config/next-config-js/output)
 - [Azure Container Apps health probes](https://learn.microsoft.com/en-us/azure/container-apps/health-probes)
+- [Supabase SAML SSO for projects](https://supabase.com/docs/guides/auth/enterprise-sso/auth-sso-saml)

@@ -4,7 +4,7 @@ import { type SubmitEvent, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
-export default function LoginForm({ configured, setupRequired }: { configured: boolean; setupRequired: boolean }) {
+export default function LoginForm({ configured, setupRequired, enterpriseSsoEnabled }: { configured: boolean; setupRequired: boolean; enterpriseSsoEnabled: boolean }) {
   const setup = setupRequired || !configured;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -57,6 +57,32 @@ export default function LoginForm({ configured, setupRequired }: { configured: b
     }
   }
 
+  async function startCompanySso() {
+    const normalizedEmail = email.trim().toLowerCase();
+    const domain = normalizedEmail.slice(normalizedEmail.lastIndexOf("@") + 1);
+    if (!configured || !enterpriseSsoEnabled) return;
+    const validDomain = domain.length <= 253 && domain.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || !validDomain || !domain.includes(".")) {
+      setMessage("Enter your work email address to continue with company SSO.");
+      return;
+    }
+
+    setBusy(true);
+    setMessage("");
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.signInWithSSO({
+        domain,
+        options: { redirectTo: `${window.location.origin}/auth/callback?next=/terminal` },
+      });
+      if (error) throw new Error("Company SSO could not start. Check that your email domain has an active SAML connection.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Company SSO could not start. Try again or contact your administrator.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="auth-page">
       <section className="auth-brand"><Link className="brand" href="/" aria-label="Samuel Terminal"><span className="brand-mark">S<span>•</span></span><span className="brand-copy"><strong>SAMUEL</strong><small>FINANCIAL INTELLIGENCE</small></span></Link></section>
@@ -72,12 +98,15 @@ export default function LoginForm({ configured, setupRequired }: { configured: b
               <div className="setup-status"><span /> AUTH MODULE <strong>READY FOR CONFIGURATION</strong></div>
             </div>
           ) : (
+            <>
             <form className="auth-form" onSubmit={handleSubmit}>
               <label>Email address<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" /></label>
               <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" /></label>
               <button className="auth-submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}<span>→</span></button>
               <button className="reset-link" type="button" disabled={busy} onClick={sendResetLink}>Forgot password?</button>
             </form>
+            {enterpriseSsoEnabled && <div className="auth-sso-block"><div className="auth-divider"><span /> OR COMPANY ACCESS <span /></div><button className="auth-submit auth-sso" type="button" disabled={busy} onClick={startCompanySso}>{busy ? "Connecting…" : "Continue with company SSO"}<span>→</span></button><p className="auth-sso-note">Use the email domain registered with your organisation’s SAML provider.</p></div>}
+            </>
           )}
           {message && <p className="auth-message" role="status">{message}</p>}
           <div className="auth-divider"><span /> SFI FINANCIAL INTELLIGENCE <span /></div>

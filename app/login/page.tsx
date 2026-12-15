@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import LoginForm from "@/components/login-form";
 import { createClient } from "@/lib/supabase/server";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isEnterpriseSsoEnabled, isSupabaseConfigured } from "@/lib/supabase/config";
 
 export default async function LoginPage({
   searchParams,
@@ -17,5 +17,5 @@ export default async function LoginPage({
   }
 
   const params = await searchParams;
-  return <LoginForm configured={configured} setupRequired={params.setup === "1"} />;
+  return <LoginForm configured={configured} setupRequired={params.setup === "1"} enterpriseSsoEnabled={isEnterpriseSsoEnabled()} />;
 }
