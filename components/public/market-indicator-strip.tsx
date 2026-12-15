@@ -33,10 +33,10 @@ export function MarketIndicatorStrip({ indicators: initialIndicators }: { indica
   }, []);
   const fx = indicators.find((item) => item.seriesId === "usdngn-official");
   const items = [
-    { name: "NGX ASI", value: "Awaiting licensed feed", note: "NGX licence required" },
-    { name: "Market cap", value: "Awaiting licensed feed", note: "NGX licence required" },
-    { name: "USD / NGN", value: valueLabel(fx), note: fx ? `${fx.periodEnd} · ${fx.sourceTitle}` : "Awaiting approved observation" },
-    { name: "Brent crude", value: "Awaiting approved source", note: "Provider and display rights not connected" },
+    { name: "NGX ASI", value: "Awaiting feed", note: "NGX licence required" },
+    { name: "Market cap", value: "Awaiting feed", note: "NGX licence required" },
+    { name: "USD / NGN", value: fx ? valueLabel(fx) : "Awaiting data", note: fx ? `${fx.periodEnd} · ${fx.sourceTitle}` : "Awaiting approved observation" },
+    { name: "Brent crude", value: "Awaiting source", note: "Provider and display rights not connected" },
   ];
-  return <><section className="market-strip" aria-label="Market data status">{items.map((item) => <article className="market-strip-item" key={item.name}><span className="market-strip-label">{item.name}</span><strong>{item.value}</strong><small>{item.note}</small></article>)}</section><p className="market-strip-updated" aria-live="polite">Approved macro data refreshes every 2 minutes{updated ? ` · snapshot checked ${new Date(updated).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" })}` : ""}.</p></>;
+  return <><section className="market-strip" aria-label="Market data snapshot; swipe horizontally to view every indicator">{items.map((item) => <article className="market-strip-item" key={item.name}><span className="market-strip-label">{item.name}</span><strong>{item.value}</strong><small>{item.note}</small></article>)}</section><p className="market-strip-updated" aria-live="polite">{updated ? `Snapshot checked ${new Date(updated).toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" })} · only approved, displayable observations are shown.` : "Only approved, displayable observations are shown."}</p></>;
 }

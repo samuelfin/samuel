@@ -22,7 +22,7 @@
 html{min-height:100%;background:var(--bg)}
 body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:13px}
 .brand{height:49px;display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;padding:0 7px}
-.brand-mark{height:38px;width:42px;display:block;flex:none;border:0;border-radius:0;color:transparent;font-size:0;position:relative;background:url('/samuel-mark.svg') center/contain no-repeat}
+.brand-mark{height:38px;width:42px;display:block;flex:none;border:0;border-radius:0;color:transparent;font-size:0;position:relative;background:url('/samuel-mark-dark.svg') center/contain no-repeat}
 .brand-mark span{display:none}
 .brand-copy{display:flex;flex-direction:column;gap:4px}
 .brand-copy strong{font:800 11px var(--head);letter-spacing:1.6px;color:#e9e8e2}

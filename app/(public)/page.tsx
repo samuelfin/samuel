@@ -24,6 +24,12 @@ export default async function HomePage() {
 
   return <div className="home-page">
     <MarketIndicatorStrip indicators={indicators ?? []} />
+    <div className="home-edition-line"><span>NIGERIA · MARKET INTELLIGENCE</span><span>INDEPENDENT · SOURCE-LED</span></div>
+    <div className="home-front-grid">
+    <div className="home-front-lead">
+    <section className="home-feature-grid" aria-label="Special coverage">
+      <article className="feature-centre-card"><p className="home-kicker">SPECIAL COVERAGE · NIGERIAN CAPITAL MARKETS</p><h2>Dangote Refinery<br />Intelligence Centre</h2><p>Explore the business, financial disclosures, refining economics and implications for Nigeria’s capital market.</p><Link href="/intelligence-centre">Explore the intelligence centre <span aria-hidden="true">→</span></Link></article>
+    </section>
     <section className="home-hero" aria-labelledby="home-title">
       <div className="home-hero-copy">
         <p className="home-kicker"><span /> INDEPENDENT NIGERIAN MARKET INTELLIGENCE</p>
@@ -38,11 +44,9 @@ export default async function HomePage() {
         <Link href="/markets">Market overview <span aria-hidden="true">↗</span></Link>
       </aside>
     </section>
-
-    <section className="home-feature-grid" aria-label="Special coverage and SAMUEL Brief">
-      <article className="feature-centre-card"><p className="home-kicker">SPECIAL COVERAGE · EVIDENCE REVIEW IN PROGRESS</p><h2>Dangote Refinery<br />Intelligence Centre</h2><p>Source-verified disclosures and economic context, gathered in one place as they pass review.</p><Link href="/intelligence-centre">Explore intelligence centre <span aria-hidden="true">→</span></Link></article>
-      <article className="brief-signup-card"><p className="home-kicker">SAMUEL BRIEF</p><h2>Financial intelligence, in your inbox.</h2><p>Free, independent market and company coverage. Newsletter delivery is not connected yet; no email is collected on this page.</p><Link href="/signup">Create a free account <span aria-hidden="true">→</span></Link></article>
-    </section>
+    </div>
+    <aside className="brief-signup-card"><p className="home-kicker">SAMUEL BRIEF</p><h2>Intelligence in your inbox.</h2><p>Free, independent, Nigeria-focused coverage. Newsletter delivery is not connected yet.</p><Link href="/brief">Explore SAMUEL Brief <span aria-hidden="true">→</span></Link></aside>
+    </div>
 
     {indicators === null ? <div className="home-empty home-data-error">Approved macro observations are temporarily unavailable.</div> : <MacroSnapshot indicators={indicators} />}
 
