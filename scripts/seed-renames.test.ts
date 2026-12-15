@@ -185,8 +185,8 @@ describe("the valid_from placeholder", () => {
 
   it("is not rendered by any company-facing surface", () => {
     const surfaces = [
-      "../app/(terminal)/companies/page.tsx",
-      "../app/(terminal)/companies/[slug]/shared.tsx",
+      "../app/terminal/companies/page.tsx",
+      "../app/terminal/companies/[slug]/shared.tsx",
       "../components/terminal/company-panels.tsx",
     ];
     for (const surface of surfaces) {

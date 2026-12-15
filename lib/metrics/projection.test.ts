@@ -75,8 +75,8 @@ describe("no arithmetic in TypeScript", () => {
 
 describe("a chart and the table beside it", () => {
   const CHART = source("../../components/terminal/history-charts.tsx");
-  const RATIOS_PAGE = source("../../app/(terminal)/companies/[slug]/ratios/page.tsx");
-  const FINANCIALS_PAGE = source("../../app/(terminal)/companies/[slug]/financials/page.tsx");
+  const RATIOS_PAGE = source("../../app/terminal/companies/[slug]/ratios/page.tsx");
+  const FINANCIALS_PAGE = source("../../app/terminal/companies/[slug]/financials/page.tsx");
 
   it("draws from the series module and loads nothing of its own", () => {
     // A chart that fetched its own figures could show a different year, a

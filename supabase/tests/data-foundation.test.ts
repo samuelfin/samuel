@@ -79,6 +79,11 @@ describe("migrations", () => {
       "202612100001_corporate_action_projection.sql",
       "202612130001_public_offers.sql",
       "202612130002_public_offer_projection.sql",
+      "202612140001_public_front_accounts.sql",
+      "202612140002_manual_economic_calendar.sql",
+      "202612140003_phase7_collectors.sql",
+      "202612140004_phase8_ai_analyst.sql",
+      "202612140005_phase9_data_api.sql",
     ]);
   });
 });
@@ -111,6 +116,92 @@ describe("seeded registry stays in sync with the application", () => {
   it("sectors match the NGX classification", async () => {
     const { rows } = await db.query<{ name: string }>("select name from public.sectors order by name");
     expect(rows.map((r) => r.name)).toEqual([...NGX_SECTORS].sort((a, b) => a.localeCompare(b)));
+  });
+});
+
+describe("Phase 7 collector write boundary", () => {
+  it("fails closed when no active collection permission is recorded", async () => {
+    await expectSqlError(db.query(
+      "select * from public.record_collector_batch('ngx','ngx.documents','[]'::jsonb,'manual')",
+    ));
+  });
+
+  it("records a sanitized failed job without granting direct job-table writes", async () => {
+    await db.exec("set role sfi_collector");
+    let failedJobId: string;
+    try {
+      const { rows } = await db.query<{ record_collector_failure: string }>(
+        "select public.record_collector_failure('cbn','cbn.publications','manual','FetchError')",
+      );
+      failedJobId = rows[0].record_collector_failure;
+      await expectSqlError(db.query("update public.ingestion_jobs set status = 'succeeded' where id = $1", [failedJobId]));
+    } finally {
+      await db.exec("reset role");
+    }
+    const status = await db.query<{ status: string; error_message: string }>(
+      "select status, error_message from public.ingestion_jobs where id = $1", [failedJobId!],
+    );
+    expect(status.rows).toEqual([{ status: "failed", error_message: "FetchError" }]);
+  });
+
+  it("accepts a source document through the worker role and leaves it pending", async () => {
+    const licence = await createActiveLicence("cbn");
+    await db.query("update public.data_licences set allows_collection = true where id = $1", [licence]);
+    const digest = "a".repeat(64);
+    const item = {
+      title: "CBN release candidate",
+      source_uri: "https://www.cbn.gov.ng/Out/test.pdf",
+      content_sha256: digest,
+      metadata: { detector: "pdf-link" },
+      quality_checks: [{ name: "pdf_signature", outcome: "pass", detail: {} }],
+      document: { kind: "statistical_release", mime_type: "application/pdf", size_bytes: 10, storage_path: `collector-pending/${digest}` },
+      extraction: { status: "succeeded", output: { kind: "text_extract", pages: [{ page: 1, text: "candidate text" }] } },
+    };
+    await db.exec("set role sfi_collector");
+    let jobId: string;
+    try {
+      const { rows } = await db.query<{ job_id: string; records_inserted: number }>(
+        "select * from public.record_collector_batch('cbn','cbn.publications',$1::jsonb,'manual')",
+        [JSON.stringify([item])],
+      );
+      jobId = rows[0].job_id;
+      expect(rows[0].records_inserted).toBe(1);
+      const stored = await db.query<{ collector_existing_document_path: string }>(
+        "select public.collector_existing_document_path('cbn','cbn.publications',$1)", [digest],
+      );
+      expect(stored.rows[0].collector_existing_document_path).toBe(`collector-pending/${digest}`);
+      await expectSqlError(db.query("insert into public.data_quality_checks(check_name,outcome) values ('bypass','pass')"));
+      await expectSqlError(db.query("update public.documents set review_status = 'approved' where sha256 = $1", [digest]));
+    } finally {
+      await db.exec("reset role");
+    }
+    const { rows: docs } = await db.query<{ review_status: string; storage_path: string }>(
+      "select review_status, storage_path from public.documents where sha256 = $1", [digest],
+    );
+    expect(docs).toEqual([{ review_status: "pending", storage_path: `collector-pending/${digest}` }]);
+    const { rows: jobs } = await db.query<{ status: string; records_accepted: number }>(
+      "select status, records_accepted from public.ingestion_jobs where id = $1", [jobId],
+    );
+    expect(jobs).toEqual([{ status: "succeeded", records_accepted: 1 }]);
+  });
+
+  it("rejects a provider mismatch and source URLs outside the official host", async () => {
+    const licence = await createActiveLicence("cbn");
+    await db.query("update public.data_licences set allows_collection = true where id = $1", [licence]);
+    const badItem = { title: "outside", source_uri: "https://example.com/a.pdf", content_sha256: "b".repeat(64) };
+    await expectSqlError(db.query(
+      "select * from public.record_collector_batch('cbn','nbs.publications',$1::jsonb,'manual')", [JSON.stringify([badItem])],
+    ));
+    await expectSqlError(db.query(
+      "select * from public.record_collector_batch('cbn','cbn.publications',$1::jsonb,'manual')", [JSON.stringify([badItem])],
+    ));
+    await expectSqlError(db.query(
+      "select * from public.record_collector_batch(null,'cbn.publications',$1::jsonb,'manual')", [JSON.stringify([badItem])],
+    ));
+    await expectSqlError(db.query(
+      "select * from public.record_collector_batch('cbn','cbn.publications',$1::jsonb,'manual')",
+      [JSON.stringify([{ title: "missing source URL", content_sha256: "c".repeat(64) }])],
+    ));
   });
 });
 

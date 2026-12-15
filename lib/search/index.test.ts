@@ -8,7 +8,7 @@ describe("search", () => {
   it("puts an exact function code first", () => {
     const groups = search(index, "eco");
     expect(groups[0].category).toBe("Function");
-    expect(groups[0].results[0].href).toBe("/economy");
+    expect(groups[0].results[0].href).toBe("/terminal/economy");
   });
 
   it("finds indicators by name", () => {

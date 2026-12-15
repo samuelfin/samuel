@@ -120,7 +120,7 @@ function HowCalculated({
       </dl>
       <p className="ratio-interim">
         Interim methodology, not yet reviewed by an economist.{" "}
-        <Link href="/methodology">Every formula SFI publishes a number under</Link>.
+        <Link href="/terminal/methodology">Every formula SFI publishes a number under</Link>.
       </p>
 
       {years.map((year) => {

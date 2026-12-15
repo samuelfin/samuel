@@ -3,6 +3,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionUser, requireUser } from "@/lib/auth/session";
+import { requireStaffMfaIfEnabled } from "@/lib/auth/staff-mfa";
 
 /**
  * Internal staff roles, held separately from platform administration so that an
@@ -49,11 +50,12 @@ export interface StaffContext {
  */
 export async function requireStaffRole(allowed: readonly StaffRole[]): Promise<StaffContext> {
   const user = await requireUser();
-  if (user.mode !== "authenticated") redirect("/");
+  if (user.mode !== "authenticated") redirect("/terminal");
 
   const roles = await getStaffRoles();
   const permitted = user.isPlatformAdmin || roles.some((role) => allowed.includes(role));
-  if (!permitted) redirect("/");
+  if (!permitted) redirect("/terminal");
+  await requireStaffMfaIfEnabled();
 
   return {
     userId: user.id,

@@ -4,8 +4,8 @@ import { asUser, createTestDatabase, createUser, expectSqlError } from "./db";
 
 /**
  * Source documents are licensed material. The only sanctioned read path is a
- * short-lived signed URL minted by a server process holding the service key, so no
- * client role may touch the bucket — not even a platform administrator's session.
+ * short-lived signed URL minted by the application. A dedicated collector Auth
+ * identity may only insert into one pending prefix; it cannot read or mutate files.
  */
 
 let db: PGlite;
@@ -72,6 +72,41 @@ describe("client roles cannot reach source documents", () => {
     );
 
     expect(error.code).toBe("42501");
+  });
+
+  it("allows only the registered collector to insert into the pending prefix", async () => {
+    const collector = await createUser(db);
+    await db.query("insert into public.collector_identities(user_id, granted_by) values ($1, $1)", [collector]);
+    await asUser(db, collector, async () => {
+      await db.query(
+        "insert into storage.objects(bucket_id,name) values ('source-documents', $1)",
+        [`collector-pending/${"a".repeat(64)}`],
+      );
+    });
+    const error = await asUser(db, collector, () =>
+      expectSqlError(db.query("insert into storage.objects(bucket_id,name) values ('source-documents','other/file.pdf')")),
+    );
+    expect(error.code).toBe("42501");
+
+    await asUser(db, collector, async () => {
+      const visible = await db.query("select name from storage.objects where bucket_id = 'source-documents'");
+      expect(visible.rows).toEqual([]);
+    });
+  });
+
+  it("keeps collector writes upload-only even if a broad read policy appears", async () => {
+    const collector = await createUser(db);
+    await db.query("insert into public.collector_identities(user_id, granted_by) values ($1, $1)", [collector]);
+    await db.exec(`create policy "Accidental collector read" on storage.objects for select to authenticated using (true)`);
+    try {
+      const visible = await asUser(db, collector, async () => {
+        const result = await db.query("select name from storage.objects where bucket_id = 'source-documents'");
+        return result.rows;
+      });
+      expect(visible).toEqual([]);
+    } finally {
+      await db.exec('drop policy "Accidental collector read" on storage.objects');
+    }
   });
 
   it("does not let a client list the bucket's configuration", async () => {

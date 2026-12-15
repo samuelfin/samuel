@@ -11,7 +11,7 @@ import { GlobalSearch } from "./global-search";
 import { WatClock } from "./wat-clock";
 
 /** Persistent terminal frame: command bar, module navigation, content and status bar. */
-export async function TerminalShell({ user, children }: { user: SessionUser; children: ReactNode }) {
+export async function TerminalShell({ user, tier, children }: { user: SessionUser; tier: string; children: ReactNode }) {
   const feeds = connectedDatasetCount();
   const isPreview = user.mode === "local_preview";
 
@@ -36,7 +36,7 @@ export async function TerminalShell({ user, children }: { user: SessionUser; chi
         <a className="skip-link" href="#main">Skip to content</a>
         <header className="term-top">
           <NavToggle />
-          <Link href="/" className="term-brand" aria-label="Samuel Terminal — Overview">
+          <Link href="/terminal" className="term-brand" aria-label="Samuel Terminal — Overview">
             <span className="term-mark" aria-hidden="true">S</span>
             <span className="term-brand-text"><strong>SAMUEL</strong> TERMINAL</span>
           </Link>
@@ -52,7 +52,8 @@ export async function TerminalShell({ user, children }: { user: SessionUser; chi
             <WatClock />
             <div className="term-user">
               <span className="term-avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
-              <span className="term-user-name">{user.name}</span>
+              <Link href="/terminal/profile" className="term-user-name">{user.name}</Link>
+              {!isPreview && <span className="preview-pill">{tier}</span>}
               {isPreview ? (
                 <span className="preview-pill" title="Supabase is not configured; running without authentication in development only">Local preview</span>
               ) : (

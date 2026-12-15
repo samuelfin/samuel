@@ -577,3 +577,33 @@
   .skeleton { animation: none; }
   .term-nav { transition: none; }
 }
+/* Account workspace forms added in Phase 5. */
+.workspace-form { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin:16px 0; }
+.workspace-form label { display:grid; gap:5px; color:#9ba8ac; font-size:11px; }
+.workspace-form input:not([type=checkbox]), .workspace-form select { min-width:190px; max-width:100%; padding:9px 10px; color:#e7edef; background:#111820; border:1px solid #354149; border-radius:4px; }
+.workspace-form button, .workspace-list button, .workspace-alerts button { padding:8px 12px; color:#e7edef; background:#202b32; border:1px solid #46545c; border-radius:4px; cursor:pointer; }
+.workspace-list { margin:20px 0; padding:16px; border:1px solid #29343a; border-radius:6px; }
+.workspace-list > form { display:inline; }
+.workspace-list li, .workspace-alerts li { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:8px 0; }
+.workspace-list li form, .workspace-alerts li form { margin-left:auto; }
+.workspace-checkbox { display:flex !important; align-items:center; gap:8px !important; }
+.company-watch-form { margin:0 0 14px; }
+.pub-company-row { display:flex; justify-content:space-between; gap:14px; }
+.pub-company-row small { color:var(--pub-muted); }
+.api-key-desk { display:grid; gap:16px; margin:18px 0; }
+.api-key-form { display:grid; gap:12px; max-width:720px; }
+.api-key-form > label { display:grid; gap:6px; color:#aeb9bd; font-size:12px; }
+.api-key-form input:not([type=checkbox]), .api-key-form select { padding:10px; color:#e7edef; background:#111820; border:1px solid #354149; border-radius:4px; }
+.api-key-form fieldset { display:flex; flex-wrap:wrap; gap:12px 20px; padding:12px; border:1px solid #29343a; border-radius:5px; }
+.api-scope { display:flex; align-items:center; gap:7px; color:#d5dfe1; }
+.api-key-form .muted, .api-doc-summary .muted { color:#91a0a5; font-size:12px; }
+.key-once { display:grid; gap:8px; margin-top:16px; padding:14px; border:1px solid #c49b48; background:#2a2418; overflow-wrap:anywhere; }
+.key-once code, .api-key-desk code { color:#e8c66d; }
+.api-key-desk table { width:100%; border-collapse:collapse; }
+.api-key-desk th, .api-key-desk td { padding:10px; border-bottom:1px solid #29343a; text-align:left; vertical-align:top; }
+.api-doc-summary { margin:18px 0; }
+.api-docs { max-width:880px; margin:40px auto; padding:24px; color:#dbe3e5; line-height:1.65; }
+.api-docs h1 { font-size:34px; }
+.api-docs h2 { margin-top:30px; font-size:19px; }
+.api-docs code, .api-doc-summary code { color:#e8c66d; }
+.api-docs pre { padding:14px; overflow:auto; background:#111820; border:1px solid #29343a; }

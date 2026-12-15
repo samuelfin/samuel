@@ -35,7 +35,7 @@ function MemberRow({ member }: { member: LeadershipMember }) {
       <div className="review-row-main">
         <strong>
           {member.personSlug ? (
-            <Link href={`/people/${member.personSlug}`}>
+            <Link href={`/terminal/people/${member.personSlug}`}>
               {member.honorific ? `${member.honorific} ` : ""}
               {member.personName}
             </Link>

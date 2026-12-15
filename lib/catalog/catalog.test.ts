@@ -11,24 +11,23 @@ function unique<T>(values: T[]) {
 
 describe("modules", () => {
   it("has the navigation modules from the brief, with unique codes and routes", () => {
-    // Twelve from the original brief, plus Leadership at 3b, Methodology
-    // at 3d, and IPO Centre at 4.
-    expect(MODULES).toHaveLength(15);
+    // Original modules plus Leadership, Methodology, IPO Centre and Phase 9 API access.
+    expect(MODULES).toHaveLength(16);
     expect(unique(MODULES.map((m) => m.code))).toBe(true);
     expect(unique(MODULES.map((m) => m.href))).toBe(true);
   });
 
   it("resolves nested routes to their module", () => {
-    expect(moduleForPath("/companies/MTNN")?.code).toBe("CO");
-    expect(moduleForPath("/people/ada-okonkwo")?.code).toBe("LD");
-    expect(moduleForPath("/")?.code).toBe("OVR");
-    expect(moduleForPath("/economy")?.code).toBe("ECO");
-    expect(moduleForPath("/methodology")?.code).toBe("METH");
+    expect(moduleForPath("/terminal/companies/MTNN")?.code).toBe("CO");
+    expect(moduleForPath("/terminal/people/ada-okonkwo")?.code).toBe("LD");
+    expect(moduleForPath("/terminal")?.code).toBe("OVR");
+    expect(moduleForPath("/terminal/economy")?.code).toBe("ECO");
+    expect(moduleForPath("/terminal/methodology")?.code).toBe("METH");
     expect(moduleForPath("/nowhere")).toBeUndefined();
   });
 
   it("looks up function codes case-insensitively", () => {
-    expect(moduleByCode(" fi ")?.href).toBe("/fixed-income");
+    expect(moduleByCode(" fi ")?.href).toBe("/terminal/fixed-income");
   });
 });
 

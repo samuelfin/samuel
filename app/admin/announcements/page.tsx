@@ -49,6 +49,7 @@ export default async function AnnouncementDeskPage({
         <div className="admin-nav-label">RESEARCH DESK</div>
         <Link className="admin-nav" href="/admin/documents"><i>▤</i> Document review</Link>
         <Link className="admin-nav active" href="/admin/announcements"><i>◈</i> Announcements</Link>
+        <Link className="admin-nav" href="/admin/economic-calendar"><i>◷</i> Economic calendar</Link>
         {staff.isPlatformAdmin ? <Link className="admin-nav" href="/admin"><i>▦</i> Administration</Link> : null}
         <Link className="admin-nav" href="/news"><i>▣</i> News feed</Link>
         <div className="admin-sidebar-foot"><span className="secure-indicator" /> STAFF SESSION ACTIVE<br /><small>Roles are verified server-side on every action.</small></div>

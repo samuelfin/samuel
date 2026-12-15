@@ -19,11 +19,11 @@ function read(relative: string): string {
   return readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
 }
 
-const shared = read("../../app/(terminal)/companies/[slug]/shared.tsx");
-const directory = read("../../app/(terminal)/companies/page.tsx");
+const shared = read("../../app/terminal/companies/[slug]/shared.tsx");
+const directory = read("../../app/terminal/companies/page.tsx");
 const shell = read("../../components/terminal/terminal-shell.tsx");
 const line = read("../../components/terminal/formerly-line.tsx");
-const annualReports = read("../../app/(terminal)/companies/[slug]/annual-reports/page.tsx");
+const annualReports = read("../../app/terminal/companies/[slug]/annual-reports/page.tsx");
 
 describe("resolving a former ticker", () => {
   it("asks who holds the symbol now before asking who used to", () => {

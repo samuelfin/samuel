@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+import json
+import os
+from urllib.parse import parse_qs, urlsplit
+
+
+class CollectorWriter:
+    def __init__(self, database_url: str | None = None) -> None:
+        self.database_url = database_url or os.environ["COLLECTOR_DATABASE_URL"]
+        parts = urlsplit(self.database_url)
+        sslmode = parse_qs(parts.query).get("sslmode", [""])[0]
+        if parts.scheme not in ("postgres", "postgresql") or sslmode not in ("verify-ca", "verify-full"):
+            raise RuntimeError("Collector database connection must use PostgreSQL TLS certificate verification")
+
+    def record(self, provider_id: str, dataset_id: str, items: list[dict[str, object]], trigger: str = "scheduled") -> dict[str, object]:
+        import psycopg
+
+        with psycopg.connect(self.database_url, connect_timeout=10, application_name="sfi-collector") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "select job_id, records_inserted, records_duplicate from public.record_collector_batch(%s,%s,%s::jsonb,%s)",
+                    (provider_id, dataset_id, json.dumps(items), trigger),
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    raise RuntimeError("Collector database returned no job result")
+                return {"job_id": str(row[0]), "records_inserted": row[1], "records_duplicate": row[2]}
+
+    def existing_document_path(self, provider_id: str, dataset_id: str, digest: str) -> str | None:
+        import psycopg
+
+        with psycopg.connect(self.database_url, connect_timeout=10, application_name="sfi-collector") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "select public.collector_existing_document_path(%s,%s,%s)",
+                    (provider_id, dataset_id, digest),
+                )
+                row = cursor.fetchone()
+                return row[0] if row else None
+
+    def record_failure(self, provider_id: str, dataset_id: str, trigger: str, error_code: str) -> str:
+        import psycopg
+
+        safe_code = "".join(char for char in error_code if char.isalnum() or char in "_.-")[:80] or "CollectorError"
+        with psycopg.connect(self.database_url, connect_timeout=10, application_name="sfi-collector") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "select public.record_collector_failure(%s,%s,%s,%s)",
+                    (provider_id, dataset_id, trigger, safe_code),
+                )
+                return str(cursor.fetchone()[0])

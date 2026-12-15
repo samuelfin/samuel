@@ -34,7 +34,7 @@ function OfficeBlock({ office, figures }: OfficeFigures) {
       <p className="panel-note">
         {(office.roleTitle ?? office.roleName).toUpperCase()} ·{" "}
         {office.companySlug ? (
-          <Link href={`/companies/${office.companySlug}`}>{office.companyName}</Link>
+          <Link href={`/terminal/companies/${office.companySlug}`}>{office.companyName}</Link>
         ) : (
           office.companyName
         )}

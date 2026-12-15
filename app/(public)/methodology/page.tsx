@@ -1,0 +1,5 @@
+export const metadata = { title: "Methodology | Samuel Financial Intelligence" };
+
+export default function MethodologyPage() {
+  return <article className="pub-card"><p className="pub-hero-eyebrow">HOW SFI WORKS</p><h1>Methodology</h1><p>SFI separates issuer-reported figures, system-calculated metrics, analyst opinion, guest opinion and AI-assisted text. Each published figure must retain its source, document, page, reporting period, units and verification status.</p><h2>Reported figures</h2><p>Figures are entered from source documents and preserve the original reported value alongside any standardised value. Missing or unverified values are labelled pending verification.</p><h2>Calculated metrics</h2><p>Calculated metrics use versioned, human-approved definitions. Their inputs and formula are documented alongside the result. Disclosed issuer ratios remain reported figures.</p><h2>Market data</h2><p>Market prices and valuation measures are displayed only when the applicable data licence permits it. No price is estimated or carried forward.</p></article>;
+}

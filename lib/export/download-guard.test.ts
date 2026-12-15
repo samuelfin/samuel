@@ -20,9 +20,9 @@ function source(path: string): string {
   return readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 }
 
-const ASSEMBLER = source("../../app/(terminal)/companies/[slug]/five-year/data.ts");
-const ROUTE = source("../../app/(terminal)/companies/[slug]/five-year.xlsx/route.ts");
-const PRINT = source("../../app/(terminal)/companies/[slug]/five-year/page.tsx");
+const ASSEMBLER = source("../../app/terminal/companies/[slug]/five-year/data.ts");
+const ROUTE = source("../../app/terminal/companies/[slug]/five-year.xlsx/route.ts");
+const PRINT = source("../../app/terminal/companies/[slug]/five-year/page.tsx");
 
 describe("what the download is allowed to read with", () => {
   it("never reaches for the service role", () => {

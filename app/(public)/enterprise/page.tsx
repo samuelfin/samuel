@@ -1,0 +1,7 @@
+import Link from "next/link";
+
+export const metadata = { title: "Enterprise | SAMUEL", description: "SAMUEL institutional data and research readiness." };
+
+export default function EnterprisePage() {
+  return <div className="section-page"><header className="section-hero"><p className="section-eyebrow">SAMUEL ENTERPRISE</p><h1>Institutional intelligence, built on traceable data.</h1><p>SAMUEL’s public research and company information remains free. Enterprise integrations and institutional service delivery are not open for ordering while data rights and launch approvals are pending.</p></header><div className="section-grid"><section className="section-card section-card-dark"><p className="section-eyebrow">CURRENT STATUS</p><h2>Institutional services are in preparation</h2><p>No enterprise service is represented as live. Redistribution rights, deployment readiness and launch sign-offs must be in place before external delivery.</p><Link href="/methodology">Review our data methodology ↗</Link></section><section className="section-card"><p className="section-eyebrow">AVAILABLE PUBLICLY</p><h2>Explore SFI</h2><ul className="enterprise-links"><li><Link href="/companies">Approved company profiles →</Link></li><li><Link href="/research">Published research →</Link></li><li><Link href="/economy">Approved economic observations →</Link></li><li><Link href="/methodology">Methodology and source policy →</Link></li></ul></section></div></div>;
+}

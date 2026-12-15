@@ -52,5 +52,5 @@ export async function getWorkspaceItems(kind: "watchlists" | "alerts" | "reports
 
 export async function getAiAssistantStatus(): Promise<DataResult<never>> {
   await requireUser();
-  return unavailable("ai.assistant", "not_enabled", "The assistant is enabled in Phase 4, once an approved, validated data corpus exists.");
+  return unavailable("ai.assistant", "not_enabled", "Phase 8 retrieval is implemented, but external answer generation remains disabled until provider terms, AI-processing rights, retention and economist evaluation are approved.");
 }

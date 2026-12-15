@@ -27,7 +27,7 @@ export default function LoginForm({ configured, setupRequired }: { configured: b
       // as node_modules/next/dist/docs/01-app/02-guides/preserving-ui-state.md
       // recommends for authentication changes.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- see above
-      window.location.assign("/");
+      window.location.assign("/terminal");
       return;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Sign in failed. Please try again.");
@@ -81,7 +81,7 @@ export default function LoginForm({ configured, setupRequired }: { configured: b
           )}
           {message && <p className="auth-message" role="status">{message}</p>}
           <div className="auth-divider"><span /> SFI FINANCIAL INTELLIGENCE <span /></div>
-          <p className="auth-legal">Access is limited to invited users. Contact your SFI workspace administrator if you need an account.</p>
+          <p className="auth-legal"><Link href="/signup">Create a free account</Link></p>
         </div>
         <div className="auth-footer"><span>Clarity on Markets. Intelligence for Capital.</span><span>NG · WEST AFRICA</span></div>
       </section>
