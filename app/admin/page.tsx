@@ -24,6 +24,7 @@ export default async function AdminPage() {
         <div className="admin-nav-label">CONTROL ROOM</div>
         <Link className="admin-nav active" href="/admin"><i>▦</i> Overview</Link>
         <Link className="admin-nav" href="/admin/users"><i>♙</i> User management</Link>
+        <Link className="admin-nav" href="/admin/organisations"><i>♧</i> Organisations</Link>
         <Link className="admin-nav" href="/admin/documents"><i>▤</i> Document review</Link>
         <div className="admin-nav-label">DESKS</div>
         <Link className="admin-nav" href="/admin/companies"><i>▢</i> Companies</Link>
@@ -43,7 +44,7 @@ export default async function AdminPage() {
         <header className="admin-topbar"><div><span>Samuel Terminal</span><b>/</b><strong>Administration</strong></div><div className="admin-user"><span className="admin-avatar">{displayName.slice(0, 1).toUpperCase()}</span><span>{displayName}</span><form action={signOut}><button>Sign out</button></form></div></header>
         <div className="admin-content">
           <div className="admin-title-row"><div><div className="admin-eyebrow">PLATFORM OPERATIONS · SFI</div><h1>Administration<span>.</span></h1><p>Manage access, source readiness and platform controls.</p></div><span className="admin-role-pill">PLATFORM ADMIN</span></div>
-          <div className="admin-setup-callout"><span className="admin-info">i</span><div><strong>Supabase access control is active for this workspace.</strong><p>Invite teammates and manage platform access. Market data remains unavailable until provider terms and credentials are configured.</p></div><Link href="/admin/users">Manage users <span>→</span></Link></div>
+          <div className="admin-setup-callout"><span className="admin-info">i</span><div><strong>Supabase access control is active for this workspace.</strong><p>Invite teammates and manage platform access. Market data remains unavailable until provider terms and credentials are configured.</p></div><Link href="/admin/users">Manage users <span>→</span></Link><Link href="/admin/organisations">Organisations <span>→</span></Link></div>
           <div className="admin-status-grid">
             <article className="admin-status-card"><span className="admin-card-icon">◉</span><div><small>AUTHENTICATION</small><strong>Supabase Auth</strong><span className="connection-state"><i /> Session verified for this request</span></div></article>
             <article className="admin-status-card"><span className="admin-card-icon">▤</span><div><small>DATABASE</small><strong>PostgreSQL</strong><span className={`connection-state${databaseReady ? "" : " muted"}`}><i /> {databaseReady ? "Reachable · access-control schema present" : "Check failed — apply the Phase 1 migration"}</span></div></article>

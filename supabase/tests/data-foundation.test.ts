@@ -84,6 +84,7 @@ describe("migrations", () => {
       "202612140003_phase7_collectors.sql",
       "202612140004_phase8_ai_analyst.sql",
       "202612140005_phase9_data_api.sql",
+      "202612150001_organisation_team_access.sql",
     ]);
   });
 });

@@ -53,6 +53,18 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #d8b9
 .auth-submit.auth-sso{margin-top:0;background:transparent;border-color:#4b5660;color:#dce2e5}
 .auth-submit.auth-sso:hover{background:#151d24;border-color:#b99552}
 .auth-sso-note{margin:8px 0 0;color:#75818a;font-size:9px;line-height:1.5;text-align:center}
+.organisation-create-form,.organisation-add-form{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr) auto;align-items:end;gap:12px;padding:16px 0}
+.organisation-create-form label,.organisation-add-form label{display:grid;gap:6px;color:#aeb8be;font-size:11px}
+.organisation-create-form input,.organisation-create-form select,.organisation-add-form select,.organisation-role-form select{min-width:0;height:38px;padding:0 10px;border:1px solid #35414a;border-radius:4px;background:#101820;color:#e6eaec;font:12px var(--sans)}
+.organisation-list{display:grid;gap:16px;margin-top:16px}
+.organisation-panel{padding-bottom:0}
+.organisation-meta{margin-top:-12px;margin-bottom:16px;color:#82909a;font-size:11px}
+.organisation-roster{border-top:1px solid #27323a}
+.organisation-member{display:grid;grid-template-columns:minmax(140px,1fr) auto auto;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #27323a}
+.organisation-member-identity{display:grid;gap:4px;min-width:0}.organisation-member-identity strong{overflow:hidden;color:#e4e9eb;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.organisation-member-identity small{overflow:hidden;color:#81909a;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.organisation-role-form{display:flex;align-items:center;gap:8px}.organisation-role-form select{height:32px}.organisation-add-form{border-top:1px solid #27323a;margin-top:8px}
+.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:760px){.organisation-create-form,.organisation-add-form{grid-template-columns:1fr}.organisation-member{grid-template-columns:1fr 1fr}.organisation-member-identity{grid-column:1/-1}.organisation-member>form:last-child{justify-self:end}}
 .auth-submit:disabled{opacity:.55;cursor:wait}
 .auth-submit span{float:right;margin-right:11px;font-size:15px;line-height:14px}
 .reset-link{justify-self:center;margin-top:-4px;border:0;background:transparent;color:#c3a76d;font:10px var(--sans);cursor:pointer}
