@@ -85,6 +85,9 @@ describe("migrations", () => {
       "202612140004_phase8_ai_analyst.sql",
       "202612140005_phase9_data_api.sql",
       "202612150001_organisation_team_access.sql",
+      "202612150002_international_series.sql",
+      "202612150003_international_corrections.sql",
+      "202612150004_nigeria_wdi.sql",
     ]);
   });
 });
@@ -409,7 +412,7 @@ describe("row-level security", () => {
       const providers = await db.query<{ n: number }>("select count(*)::int as n from public.data_providers");
       return { licences: licences.rows[0].n, sources: sources.rows[0].n, providers: providers.rows[0].n };
     });
-    expect(counts).toEqual({ licences: 0, sources: 0, providers: 9 });
+    expect(counts).toEqual({ licences: 0, sources: 0, providers: Object.keys(PROVIDERS).length });
   });
 
   it("does not allow clients to write data, even administrators", async () => {

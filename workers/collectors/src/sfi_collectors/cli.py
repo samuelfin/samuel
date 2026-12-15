@@ -11,6 +11,7 @@ from .models import DiscoveredDocument
 from .quality import document_checks
 from .storage import PendingObjectStore
 from .writer import CollectorWriter
+from .international import SERIES, collect_series
 
 SOURCES = {
     "cbn": ("cbn.publications", "CBN_ROOT_URL", "CBN_ALLOWED_HOSTS", "SFI_CBN_REUSE_APPROVED"),
@@ -25,6 +26,8 @@ def _csv_env(name: str, defaults: str) -> frozenset[str]:
 
 
 def collect(provider: str, trigger: str) -> dict[str, object]:
+    if provider in SERIES:
+        return collect_series(provider, trigger)
     if provider not in SOURCES:
         raise ValueError("Provider is not enabled for Phase 7 document discovery")
     dataset, root_key, hosts_key, rights_key = SOURCES[provider]
@@ -78,13 +81,16 @@ def collect(provider: str, trigger: str) -> dict[str, object]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Discover official source documents and record them as pending").
-    parser.add_argument("provider", choices=tuple(SOURCES))
+    parser = argparse.ArgumentParser(description="Collect pending documents or statistical series")
+    parser.add_argument("provider", choices=(*SOURCES, *SERIES))
     parser.add_argument("--trigger", choices=("manual", "scheduled", "backfill"), default="manual")
     args = parser.parse_args()
     try:
         print(json.dumps(collect(args.provider, args.trigger)))
     except Exception as exc:
+        if args.provider in SERIES:
+            print(f"{args.provider} collection failed: {type(exc).__name__}", file=sys.stderr)
+            raise SystemExit(1) from None
         dataset = SOURCES[args.provider][0]
         try:
             CollectorWriter().record_failure(args.provider, dataset, args.trigger, type(exc).__name__)

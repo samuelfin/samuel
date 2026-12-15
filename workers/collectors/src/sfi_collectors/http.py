@@ -54,9 +54,9 @@ class _SafeRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _fetch_once(url: str, allowed_hosts: frozenset[str], max_bytes: int, timeout: float) -> FetchResponse:
+def _fetch_once(url: str, allowed_hosts: frozenset[str], max_bytes: int, timeout: float, redirects: int = 4) -> FetchResponse:
     validate_url(url, allowed_hosts)
-    redirect = _SafeRedirect(allowed_hosts)
+    redirect = _SafeRedirect(allowed_hosts, redirects)
     opener: OpenerDirector = build_opener(ProxyHandler({}), redirect)
     request = Request(url, headers={"User-Agent": "SFI-Collector/0.1", "Accept": "text/html,application/pdf,*/*;q=0.5"})
     try:
@@ -81,10 +81,10 @@ def _fetch_once(url: str, allowed_hosts: frozenset[str], max_bytes: int, timeout
 
 
 def fetch(url: str, allowed_hosts: frozenset[str], *, max_bytes: int = 52_428_800,
-          timeout: float = 20.0) -> FetchResponse:
+          timeout: float = 20.0, redirects: int = 4) -> FetchResponse:
     for attempt in range(4):
         try:
-            return _fetch_once(url, allowed_hosts, max_bytes, timeout)
+            return _fetch_once(url, allowed_hosts, max_bytes, timeout, redirects)
         except FetchError as exc:
             if not exc.retryable or attempt == 3:
                 raise

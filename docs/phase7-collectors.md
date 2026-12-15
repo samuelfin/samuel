@@ -39,10 +39,8 @@ change the target host or collector settings. No source runs by default.
 
 The CBN terms statement follows its [official legal disclaimer](https://www.cbn.gov.ng/Legal.html).
 NBS reuse restrictions are more limited, so the worker's NBS switch requires a
-written approval reference. World Bank API support is a later connector; its
-official [Indicators API](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392)
-is version 2 and does not require an API key, but it is not mapped to an approved
-SFI series yet.
+written approval reference. For the separate World Bank and EIA statistical
+collectors, see [International series setup](international-series-setup.md).
 
 ## Database and storage setup
 

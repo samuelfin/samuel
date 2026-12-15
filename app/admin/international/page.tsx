@@ -1,0 +1,123 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requireStaffRole } from "@/lib/auth/staff";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+const path = "/admin/international";
+
+async function approveCorrections(form: FormData) {
+  "use server";
+  const staff = await requireStaffRole(["analyst", "editor"]);
+  const admin = createAdminClient();
+  const ids = form.getAll("correction").map(String);
+  if (!admin || form.get("decision") !== "approve-corrections" || !ids.length || ids.length > 24)
+    redirect(path + "?result=invalid");
+  const { data, error } = await admin.rpc("approve_international_corrections", {
+    p_actor: staff.userId, p_series: String(form.get("series")), p_ids: ids,
+  });
+  if (error || data !== ids.length) redirect(path + "?result=correction-failed");
+  revalidatePath(path);
+  revalidatePath("/economy");
+  revalidatePath("/terminal/economy");
+  redirect(path + "?result=corrected");
+}
+
+async function review(form: FormData) {
+  "use server";
+  const staff = await requireStaffRole(["analyst", "editor"]);
+  const admin = createAdminClient();
+  const decision = form.get("decision");
+  const reason = String(form.get("reason") ?? "").trim();
+  const release = String(form.get("release") ?? "");
+  if (!admin || !reason || reason.length > 500 || !["approve", "reject"].includes(String(decision))
+      || (decision === "approve" && !release)) redirect(path + "?result=invalid");
+
+  const { error } = await admin.rpc("review_international", {
+    p_actor: staff.userId, p_id: form.get("candidate"), p_decision: decision,
+    p_reason: reason, p_release: decision === "approve" ? release : null,
+  });
+  if (error) redirect(path + "?result=failed");
+  revalidatePath(path);
+  revalidatePath("/economy");
+  redirect(path + "?result=done");
+}
+
+export default async function InternationalDesk({ searchParams }: {
+  searchParams: Promise<{ result?: string }>;
+}) {
+  await requireStaffRole(["analyst", "editor"]);
+  const admin = createAdminClient();
+  const { result } = await searchParams;
+  const fixes = await admin?.from("international_correction_queue")
+    .select("id,series_id,period_start,original_date,original_note,release_date,note,evidence")
+    .order("period_start");
+  const queue = await admin?.from("international_queue")
+    .select("id,series_id,name,reported,unit,magnitude,period_start,period_end,retrieved_at,source_uri")
+    .order("series_id").order("period_start", { ascending: false }).limit(100);
+  return <main className="admin-main">
+    <div className="admin-content">
+      <Link href="/admin/economic-calendar">← Economic calendar</Link>
+      <h1>International data review</h1>
+      <p>Compare each value with the original release. Confirm the publication date and record the evidence used for your decision.</p>
+      {result && <p role="status">{result === "corrected" ? "Corrections saved. The new versions are now available on the Economy page." :
+        result === "correction-failed" ? "Could not confirm the corrections. Refresh and check the remaining count before retrying." :
+        result === "done" ? "Review recorded." :
+        "Review failed. Check the date, reason, licence and whether a newer record arrived."}</p>}
+      {!fixes?.data && <p role="alert">Correction queue unavailable.</p>}
+      {fixes?.data && <section className="admin-panel" aria-label="Correction status">
+        <h2>{fixes.data.length} corrections awaiting approval</h2>
+        {fixes.data.length > 0 && <p>The checkboxes select records only. Review each group and click its approval button to publish the corrections.</p>}
+        <Link href="/economy">View Economy →</Link>
+      </section>}
+      {["wb-nga-gdp-usd","eia-us-crude-production"].map(series => {
+        const rows = fixes?.data?.filter(row => row.series_id === series);
+        if (!rows?.length) return null;
+        const oil = series === "eia-us-crude-production";
+        return <form className="admin-panel" key={series} action={approveCorrections}>
+          <input type="hidden" name="series" value={series} />
+          <h2>{oil ? "EIA · US crude production" : "World Bank · Nigeria GDP"} — {rows.length} corrections</h2>
+          <p>Only the source date and review note change. Original approvals remain on record.
+            {oil ? " Dates identify the verified EIA series edition. Earlier revisions may have different dates." :
+            " Dates identify announced WDI updates matching the archived values."}</p>
+          {rows.map(row => <div className="review-row" key={row.id}>
+            <div className="review-row-main">
+              <label><input type="checkbox" name="correction" value={row.id} defaultChecked /> <strong>
+                {row.period_start.slice(0,oil ? 7 : 4)} · {row.original_date.slice(0,10)} → {row.release_date}
+              </strong></label>
+              <p style={{overflowWrap:"anywhere"}}>{row.note}</p>
+              <details><summary>Previous note</summary><p>{row.original_note}</p></details>
+            </div>
+            <a href={row.evidence} target="_blank" rel="noreferrer">Check release ↗</a>
+          </div>)}
+          <div className="review-row-actions">
+            <button type="submit" name="decision" value="approve-corrections"
+              style={{background:"#123954",color:"#fff",padding:"12px 18px",fontWeight:700,cursor:"pointer"}}>
+              Approve selected {oil ? "EIA" : "World Bank"} corrections
+            </button>
+          </div>
+        </form>;
+      })}
+      <section className="admin-panel">
+        <h2>Pending observations {queue?.data && "· " + queue.data.length}</h2>
+        <p>Use the source release date for this value or revision. Leave the observation pending if the date is unconfirmed.</p>
+        {!queue?.data ? <p>Review queue unavailable.</p> : !queue.data.length ? <p>No pending observations.</p> :
+          queue.data.map(row => <article className="review-row" key={row.id}>
+            <div className="review-row-main">
+              <strong>{row.name} · {row.period_start} – {row.period_end}</strong>
+              <p>{row.reported} {row.magnitude !== "units" && row.magnitude} {row.unit.replaceAll("_", " ")}</p>
+              <a href={row.source_uri} target="_blank" rel="noreferrer">Check original release ↗</a>
+              <p className="review-row-meta">{row.series_id} · Retrieved {row.retrieved_at}</p>
+            </div>
+            <form action={review} className="review-row-actions">
+              <input type="hidden" name="candidate" value={row.id} />
+              <label>Publication date <input required type="date" name="release" min={row.period_end} max={row.retrieved_at.slice(0,10)} /></label>
+              <label>Review reason <input required name="reason" maxLength={500} /></label>
+              <button name="decision" value="approve">Approve</button>
+              <button name="decision" value="reject" formNoValidate>Reject</button>
+            </form>
+          </article>)}
+      </section>
+    </div>
+  </main>;
+}

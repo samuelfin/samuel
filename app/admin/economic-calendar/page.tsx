@@ -31,6 +31,7 @@ export default async function EconomicCalendarDesk({ searchParams }: { searchPar
     <aside className="admin-sidebar"><Link className="brand" href="/"><span className="brand-mark">S<span>•</span></span><span className="brand-copy"><strong>SAMUEL</strong><small>FINANCIAL INTELLIGENCE</small></span></Link>
       <div className="admin-context">SFI PLATFORM <span>DESK</span></div><div className="admin-nav-label">RESEARCH DESK</div>
       <Link className="admin-nav" href="/admin/announcements">Announcements</Link><Link className="admin-nav active" href="/admin/economic-calendar">Economic calendar</Link>
+      <Link className="admin-nav" href="/admin/international">International data</Link>
       {staff.isPlatformAdmin ? <Link className="admin-nav" href="/admin">Administration</Link> : null}<Link className="admin-nav" href="/calendar">Public calendar</Link>
       <div className="admin-sidebar-foot"><span className="secure-indicator" /> STAFF SESSION ACTIVE<br /><small>Roles are checked on every action.</small></div>
     </aside>

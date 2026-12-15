@@ -10,7 +10,7 @@ import type { ProviderId } from "@/lib/providers/registry";
 export interface IndicatorDefinition {
   id: string;
   name: string;
-  category: "Prices" | "Growth" | "Monetary" | "Exchange rate" | "External" | "Fiscal & debt" | "Labour" | "Commodities";
+  category: "Prices" | "Growth" | "Monetary" | "Exchange rate" | "External" | "Fiscal & debt" | "Labour" | "Commodities" | "Population";
   unit: Unit;
   magnitude?: Magnitude;
   frequency: Frequency;
@@ -20,7 +20,21 @@ export interface IndicatorDefinition {
   caveat?: string;
 }
 
+export const NIGERIA_WDI = [
+  { id: "wb-nga-inflation", name: "Nigeria consumer price inflation", unit: "percent", category: "Prices",
+    source: "world_bank", frequency: "annual", definition: "Annual percentage change in consumer prices.", credit: "IMF · International Financial Statistics" },
+  { id: "wb-nga-population", name: "Nigeria population", unit: "count", category: "Population",
+    source: "world_bank", frequency: "annual", definition: "Estimated midyear population in people.", credit: "UN Population Division, national statistical offices and Eurostat" },
+  { id: "wb-nga-unemployment", name: "Nigeria unemployment (ILO modelled estimate)", unit: "percent", category: "Labour",
+    source: "world_bank", frequency: "annual", definition: "ILO modelled estimate as a percentage of the labour force.", credit: "International Labour Organization · ILOSTAT, ILOEST" },
+  { id: "wb-nga-growth", name: "Nigeria real GDP growth", unit: "percent", category: "Growth",
+    source: "world_bank", frequency: "annual", definition: "Annual change in GDP at constant local currency prices.", credit: "National statistical offices, central banks, OECD and World Bank" },
+  { id: "wb-nga-percapita", name: "Nigeria GDP per capita", unit: "USD", category: "Growth",
+    source: "world_bank", frequency: "annual", definition: "GDP per person in current US dollars.", credit: "National statistical offices, central banks, OECD and World Bank" },
+] as const;
+
 export const INDICATORS: readonly IndicatorDefinition[] = [
+  ...NIGERIA_WDI,
   {
     id: "cpi-headline-yoy",
     name: "Headline inflation",
@@ -129,6 +143,26 @@ export const INDICATORS: readonly IndicatorDefinition[] = [
     source: "nuprc",
     definition: "Average daily crude oil production for the reference month.",
     caveat: "Confirm whether condensate is included in the chosen series.",
+  },
+  {
+    id: "wb-nga-gdp-usd",
+    name: "Nigeria GDP (current US$)",
+    category: "Growth",
+    unit: "USD",
+    frequency: "annual",
+    source: "world_bank",
+    definition: "Annual nominal GDP in current US dollars from World Development Indicators.",
+    caveat: "Changes reflect both economic activity and prices, including exchange rate effects.",
+  },
+  {
+    id: "eia-us-crude-production",
+    name: "US crude oil field production",
+    category: "Commodities",
+    unit: "barrels_per_day",
+    magnitude: "thousands",
+    frequency: "monthly",
+    source: "eia",
+    definition: "Average US field production of crude oil in thousands of barrels per day.",
   },
 ];
 

@@ -50,3 +50,20 @@ class CollectorWriter:
                     (provider_id, dataset_id, trigger, safe_code),
                 )
                 return str(cursor.fetchone()[0])
+
+    def series_licence(self, series: str) -> str:
+        import psycopg
+
+        with psycopg.connect(self.database_url, connect_timeout=10) as db:
+            row = db.execute("select public.collection_licence(%s)", (series,)).fetchone()
+            if not row or not row[0]:
+                raise RuntimeError("No active collection licence")
+            return str(row[0])
+
+    def stage_series(self, series: str, licence: str, rows: list[dict[str, str]], trigger: str) -> dict:
+        import psycopg
+
+        with psycopg.connect(self.database_url, connect_timeout=10) as db:
+            result = db.execute("select public.stage_international(%s,%s,%s::jsonb,%s)",
+                                (series, licence, json.dumps(rows), trigger)).fetchone()
+            return {"series": series, "inserted": result[0], "received": len(rows)}

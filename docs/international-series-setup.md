@@ -1,0 +1,94 @@
+# World Bank and EIA setup
+
+These two Phase 7 collectors are independent. Each writes at most 12 periods per series per run to a private queue. The project ships no active licences, scheduled jobs, sample figures or credentials.
+
+Migration `202612150004` adds five annual Nigeria series from WDI source 2. Each has its own dataset and licence. The World Bank job now checks six series, including GDP. It keeps successful series if another fails and returns a failed exit status so Windows can retry. Existing periods with unchanged values are skipped.
+
+| Indicator | Source code | Reported unit |
+|---|---|---|
+| Consumer price inflation | FP.CPI.TOTL.ZG | annual percent |
+| Population | SP.POP.TOTL | people |
+| Unemployment, ILO modelled estimate | SL.UEM.TOTL.ZS | percent of labour force |
+| Real GDP growth | NY.GDP.MKTP.KD.ZG | annual percent |
+| GDP per capita | NY.GDP.PCAP.CD | current US dollars per person |
+
+### SAMUEL database setup on 15 December 2026
+
+The owner confirmed project `hwvzpsgusxnbdgcffgcw` for this World Bank import only. This does not resolve the separate pilot seeding or production launch gates. The project lacked the Phase 7 collection flag and role. Only those two idempotent prerequisites and migration `202612150002` were applied. Do not infer that the earlier document worker or other intervening migrations are deployed.
+
+The World Bank and EIA imports use the same SAMUEL database. Each dataset has its own active collection and display licence. The World Bank import staged 12 annual records covering 2014–2025. The EIA import staged 12 monthly U.S. crude production records from October 2025 through September 2026. All 12 periods and values matched a fresh EIA response. Repeating each import inserted zero duplicates. Both batches await human review.
+
+Both collectors use the staging login `sfi_wdi_worker`. It can look up licences and stage either series. It cannot approve observations, insert them directly or update licences. Each collector has its own enable flag.
+
+### Automatic refreshes on the original Windows PC
+
+Windows Task Scheduler runs `SAMUEL - world_bank refresh` daily at 07:00 and `SAMUEL - eia refresh` at 07:15 Lagos time. Both use `workers/collectors/refresh-international.ps1` with the corresponding provider. Keep the original Windows user signed in and the PC online. Missed runs can start when available. Failures retry up to three times at 20-minute intervals. Each run checks the latest 12 periods and stages changes for review. It cannot publish.
+
+Open Task Scheduler Library to run, disable or check either task. A last run result of 0 means success. The tasks depend on this checkout, the local virtual environment, the Supabase CA certificate and Windows user-encrypted credentials. They do not run on the web host.
+
+For manual refreshes on the original Windows account, run the following from the repository root in PowerShell 7.
+
+```powershell
+& {
+    $ErrorActionPreference='Stop'
+    $workerFile='workers/collectors/.env.world-bank.local'
+    $secret=Get-Content -LiteralPath $workerFile | ConvertTo-SecureString
+    $credential=[pscredential]::new('sfi_wdi_worker.hwvzpsgusxnbdgcffgcw',$secret)
+    $ca=[uri]::EscapeDataString((Resolve-Path -LiteralPath '.env.supabase-ca.pem').Path)
+    $env:COLLECTOR_DATABASE_URL="postgresql://$($credential.UserName):$($credential.GetNetworkCredential().Password)@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=$ca"
+    $provider='eia' # Change to 'world_bank' for all six Nigeria series
+    try {
+        if ($provider -eq 'eia') {
+            $secureKey=Get-Content -LiteralPath 'workers/collectors/.env.eia.local' | ConvertTo-SecureString
+            $env:EIA_API_KEY=([pscredential]::new('eia',$secureKey)).GetNetworkCredential().Password.Trim()
+            $env:SFI_EIA_ENABLED='1'
+        } else {
+            $env:SFI_WORLD_BANK_ENABLED='1'
+        }
+        & workers/collectors/.venv/Scripts/sfi-collect.exe $provider --trigger manual
+    } finally {
+        Remove-Item Env:COLLECTOR_DATABASE_URL,Env:EIA_API_KEY,Env:SFI_EIA_ENABLED,Env:SFI_WORLD_BANK_ENABLED -ErrorAction SilentlyContinue
+    }
+}
+```
+
+The local Next.js preview required `$env:NODE_USE_SYSTEM_CA='1'` before starting Node to validate the Supabase HTTPS chain on this machine. Keep certificate verification enabled. Verify each publication date against the source before approving. The API-wide update date alone does not establish an individual year's release date.
+
+| Command | Exact dataset and source | Registration |
+|---|---|---|
+| `sfi-collect world_bank` | `world_bank.nga_gdp` · [Nigeria GDP, current US dollars](https://data.worldbank.org/indicator/NY.GDP.MKTP.CD?locations=NG) · WDI source 2, NY.GDP.MKTP.CD, annual | [Indicators API v2](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api-documentation) requires no key. |
+| `sfi-collect eia` | `eia.us_crude` · [US field production](https://www.eia.gov/dnav/pet/hist/LeafHandler.ashx?f=M&n=PET&s=MCRFPUS2) · PET.MCRFPUS2.M, monthly, thousand barrels per day | [Register with EIA](https://www.eia.gov/opendata/register.php) using a monitored email, review the terms and store the emailed free key as `EIA_API_KEY` in the Python worker secret store. |
+
+## Before enabling a source
+
+1. Confirm the target database identity. Apply [the migration](../supabase/migrations/202612150002_international_series.sql) through the reviewed migration process. Use the [dedicated collector database login](phase7-collectors.md) with a verified TLS connection in `COLLECTOR_DATABASE_URL`. No bucket or storage identity is needed for these two routes. Never use the application service key for collection.
+2. Record the provider, exact product, terms reference, effective dates and required attribution in a separate `data_licences` record per dataset. For the World Bank record [dataset terms](https://www.worldbank.org/ext/en/legal/terms-conditions/datasets), the indicator's CC BY 4.0 notice and underlying credits. For EIA record [API terms](https://www.eia.gov/opendata/terms-of-service.php) and [reuse guidance](https://www.eia.gov/about/copyrights_reuse.php). Verify the selected series is covered and has no conflicting third-party notice. Neither route covers Brent or any other series.
+3. Link the reviewed licence ID on the matching dataset. The collector requires active status, a nonblank contract reference, collection rights and permission for indefinite evidence retention (`raw_retention_days` null). Keep display and dataset activation off until those rights are recorded. Keep export, redistribution, derived data and AI off. No settings here grant third-party rights.
+4. Install from the repository root using Python 3.12 or newer. The worker reads process environment variables, not the Next.js environment file. Use a secret manager for the database URL and EIA key. Never put credentials in browser variables, logs or source control.
+
+```powershell
+py -m venv workers/collectors/.venv
+& workers/collectors/.venv/Scripts/python.exe -m pip install ./workers/collectors
+# Enable only the source with completed rights review.
+$env:SFI_WORLD_BANK_ENABLED = "1"
+& workers/collectors/.venv/Scripts/sfi-collect.exe world_bank --trigger manual
+# Independently, after EIA registration and review
+$env:SFI_EIA_ENABLED = "1"
+& workers/collectors/.venv/Scripts/sfi-collect.exe eia --trigger manual
+```
+
+## Review and publication
+
+### Correcting the December 2026 import
+
+Migration `202612150003` adds a private correction queue. The operator staged the 24 entries in `docs/international-review-drafts-2026-12-15.csv` against the matching original approvals. On `/admin/international`, inspect each source group, deselect any unresolved entries and click the approval button for that source. The action uses the signed-in staff identity and selected draft IDs. Each batch commits together or fails if a selection is stale, duplicated or no longer licensed. An approval writes a new citation and observation version with the corrected note, retaining the original review. No scheduled job makes these decisions.
+
+The GDP dates identify announced WDI updates for the matching archive versions. The EIA date identifies the checked edition of the monthly series. Earlier individual revision dates remain unconfirmed. The public history tables mark the original import dates as pending verification until corrected. Chart labels use billions of current US dollars and millions of barrels per day. Expand the tables for the provider units and precision. Both licences have derived data disabled.
+
+At `/admin/international`, an analyst, editor or platform administrator checks each original source, the period, the scale and the value. Use the provider's verified release date for the observation or revision. A date is stored at midnight UTC as a date convention. Do not substitute retrieval time. Leave uncertain records pending. Document the evidence in the review reason. API page 1 and the provider series plus period identify the record. The evidence digest covers the stored candidate, not an entire HTTP response.
+
+Approval requires an active dataset with its linked, current display licence. The decision and reviewer are recorded separately. Revised releases supersede earlier approvals only after review. Verify the exact period, unit and source credit on `/economy` as both an anonymous and a signed-in reader. Check that the public snapshot excludes these series. Repeating a run should insert zero rows if the readings did not change.
+
+Manual runs fetch the most recent available window. The World Bank adapter skips missing or status-flagged rows. The EIA adapter checks the US geography and daily rate scale. Neither estimates missing values. The dashboard labels the period of the most recent approval. The backfill trigger labels the job only and does not fetch an unlimited history.
+
+The scheduled script sets the selected provider's enable flag for that process. To pause automatic collection, disable its Windows task. Disable the dataset or revoke the licence separately to stop display.

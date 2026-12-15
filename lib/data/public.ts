@@ -77,13 +77,15 @@ export async function listPublicEditorialCitations(itemId: string): Promise<Publ
 }
 
 /** Latest approved observation per series, already filtered by display rights. */
-export async function listPublicIndicators(limit = 12): Promise<PublicIndicator[]> {
+export async function listPublicIndicators(limit = 12, { includeInternational = false } = {}): Promise<PublicIndicator[]> {
   const db = await createClient();
   const { data, error } = await db.from("reader_economic_observations").select("id,series_id,provider_id,series_name,unit,magnitude,period_start,period_end,value,published_at,retrieved_at,source_page,source_uri,source_title,version,correction_reason").order("period_end", { ascending: false }).order("version", { ascending: false, nullsFirst: false }).limit(500);
   if (error) fail("economic indicators", error);
   const seen = new Set<string>();
   const latest: PublicIndicator[] = [];
   for (const row of data) {
+    // Only the Economy page renders the required international source credits.
+    if (!includeInternational && (row.provider_id === "world_bank" || row.provider_id === "eia")) continue;
     if (seen.has(row.series_id)) continue;
     seen.add(row.series_id);
     latest.push({ id: row.id, seriesId: row.series_id, name: row.series_name, providerId: row.provider_id, value: row.value, unit: row.unit, magnitude: row.magnitude, periodStart: row.period_start, periodEnd: row.period_end, publishedAt: row.published_at, retrievedAt: row.retrieved_at, sourcePage: row.source_page, sourceTitle: row.source_title, sourceUri: row.source_uri, correctionReason: row.correction_reason });
@@ -98,6 +100,7 @@ export async function listPublicIndicatorHistory(seriesId: string, limit = 60): 
   const { data, error } = await db.from("reader_economic_observations")
     .select("id,series_id,provider_id,series_name,unit,magnitude,period_start,period_end,value,published_at,retrieved_at,source_page,source_uri,source_title,version,correction_reason")
     .eq("series_id", seriesId)
+    .order("period_end", { ascending: false })
     .order("version", { ascending: false, nullsFirst: false })
     .limit(limit * 3);
   if (error) fail("economic indicator history", error);

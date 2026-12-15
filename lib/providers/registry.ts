@@ -9,7 +9,7 @@ import { unavailable, type Unavailable } from "@/lib/market-data/types";
  * Status reflects docs/DATA_PROVIDER_ASSESSMENT.md (desk review, 17 Nov 2026).
  */
 
-export type ProviderId = "ngx" | "fmdq" | "cbn" | "nbs" | "dmo" | "sec" | "nuprc" | "issuer_ir" | "sfi";
+export type ProviderId = "world_bank" | "eia" | "ngx" | "fmdq" | "cbn" | "nbs" | "dmo" | "sec" | "nuprc" | "issuer_ir" | "sfi";
 
 export type AccessModel = "licensed_api" | "official_publications" | "issuer_documents" | "internal";
 export type RightsStatus = "quote_required" | "terms_unconfirmed" | "per_document" | "owned" | "approved";
@@ -25,6 +25,8 @@ export interface ProviderInfo {
 }
 
 export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
+  world_bank: { id: "world_bank", name: "World Bank", shortName: "World Bank", url: "https://data.worldbank.org/", coverage: "Nigeria nominal GDP", access: "licensed_api", rights: "per_document" },
+  eia: { id: "eia", name: "U.S. Energy Information Administration", shortName: "EIA", url: "https://www.eia.gov/", coverage: "US crude oil field production", access: "licensed_api", rights: "per_document" },
   ngx: { id: "ngx", name: "Nigerian Exchange Group", shortName: "NGX", url: "https://ngxgroup.com/exchange/data/", coverage: "Equities, indices, ETPs, listed debt", access: "licensed_api", rights: "quote_required" },
   fmdq: { id: "fmdq", name: "FMDQ Group", shortName: "FMDQ", url: "https://fmdqgroup.com/exchange/market-data/", coverage: "Fixed income, money market, FX benchmarks", access: "licensed_api", rights: "quote_required" },
   cbn: { id: "cbn", name: "Central Bank of Nigeria", shortName: "CBN", url: "https://www.cbn.gov.ng/", coverage: "Policy rate, FX, reserves, NTB auctions", access: "official_publications", rights: "terms_unconfirmed" },
@@ -63,6 +65,13 @@ export const DATASETS = {
   "companies.financials": "issuer_ir",
   "companies.documents": "issuer_ir",
   "corporate_actions": "ngx",
+  "world_bank.nga_gdp": "world_bank",
+  "world_bank.nga_inflation": "world_bank",
+  "world_bank.nga_population": "world_bank",
+  "world_bank.nga_unemployment": "world_bank",
+  "world_bank.nga_growth": "world_bank",
+  "world_bank.nga_percapita": "world_bank",
+  "eia.us_crude": "eia",
   "economy.observations": "nbs",
   "cbn.publications": "cbn",
   "nbs.publications": "nbs",
