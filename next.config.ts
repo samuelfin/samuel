@@ -24,6 +24,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Build a portable standalone server only for container images. Vercel keeps
+  // its native Next.js output unless the deployment explicitly opts in.
+  output: process.env.SFI_DEPLOYMENT_TARGET === "container" ? "standalone" : undefined,
   poweredByHeader: false,
   turbopack: {
     root: process.cwd(),
