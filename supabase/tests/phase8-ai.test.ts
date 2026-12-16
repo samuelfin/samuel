@@ -57,6 +57,28 @@ describe("Phase 8 AI boundaries", () => {
     expect(reviewError.code).toBe("42501");
   });
 
+  it("rejects evidence retrieval with invalid search terms", async () => {
+    const tooMany = Array.from({ length: 13 }, (_, i) => `term${i}`);
+    const cases: [string, unknown[]][] = [
+      ["select * from public.ai_retrieve_evidence(null, 4)", []],
+      ["select * from public.ai_retrieve_evidence(array[]::text[], 4)", []],
+      ["select * from public.ai_retrieve_evidence($1::text[], 4)", [tooMany]],
+      ["select * from public.ai_retrieve_evidence(array['a'], 4)", []],
+      ["select * from public.ai_retrieve_evidence(array['DROP TABLE'], 4)", []],
+    ];
+    for (const [sql, params] of cases) {
+      const err = await expectSqlError(asUser(db, reader, () => db.query(sql, params)));
+      expect(err.code).toBe("22023");
+    }
+  });
+
+  it("escapes underscores in evidence ILIKE patterns so they match literally", async () => {
+    const result = await asUser(db, reader, async () =>
+      db.query("select * from public.ai_retrieve_evidence(array['test_underscore'], 4)"),
+    );
+    expect(result.rows).toEqual([]);
+  });
+
   it("keeps AI run records append-only and private to their owner", async () => {
     const { rows } = await db.query<{ id: string }>(
       `insert into public.ai_runs (user_id, question, request_kind, outcome, prompt_version, uncertainty)
