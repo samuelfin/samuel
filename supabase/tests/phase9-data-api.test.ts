@@ -68,6 +68,20 @@ describe("Phase 9 Data API boundary", () => {
     } finally { await db.exec("reset role"); }
   });
 
+  it("executes the offers projection with its declared types and no eligible data", async () => {
+    const result = await asUser(db, owner, () => db.query<{ id: string }>(
+      "select public.create_api_key($1,'offers check','sfi_live_offerscheck',$2,array['offers.read'],60) as id",
+      [organisation, sha256("offers projection check")],
+    ));
+    const id = result.rows[0].id;
+    await db.exec("set role service_role");
+    try {
+      expect((await db.query("select * from public.api_read_public_offers($1)", [id])).rows).toEqual([]);
+      const denied = await expectSqlError(db.query("select * from public.api_read_public_offers($1)", [keyId]));
+      expect(denied.code).toBe("42501");
+    } finally { await db.exec("reset role"); }
+  });
+
   it("revokes keys so they can no longer authenticate", async () => {
     await asUser(db, owner, () => db.query("select public.revoke_api_key($1)", [keyId]));
     await db.exec("set role service_role");

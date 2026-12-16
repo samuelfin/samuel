@@ -15,6 +15,7 @@
     "test:watch": "vitest",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "smoke:storage": "node scripts/smoke-storage.mjs",
+    "smoke:api": "node scripts/smoke-api.mjs",
     "seed:companies": "node scripts/seed-companies.mjs",
     "seed:leadership": "node scripts/seed-leadership.mjs",
     "verify:leadership": "node scripts/verify-leadership.mjs",
