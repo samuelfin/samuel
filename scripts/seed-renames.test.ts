@@ -126,7 +126,7 @@ describe("dayBefore", () => {
 
 describe("the sfi-dev guard", () => {
   it("allowlists the project ref in the script rather than reading it from .env.local", () => {
-    expect(SFI_DEV_PROJECT_REF).toMatch(/^[a-z0-9]{16,32}$/);
+    expect(SFI_DEV_PROJECT_REF).toBe("heghdoakirxqkzxsczak");
     const source = readFileSync(fileURLToPath(new URL("./seed-renames.mjs", import.meta.url)), "utf8");
     // The ref is a literal here. Reading it from the same file being checked
     // would prove nothing: .env.local is exactly what might point at production.

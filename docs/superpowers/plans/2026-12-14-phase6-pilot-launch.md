@@ -9,10 +9,10 @@ represented as complete by this plan.
 
 ## Stage 6.1 — Close Phase 5 deployment
 
-- [ ] Resolve the `sfi-dev` project reference already flagged as disputed, then
-  apply `202612140002_manual_economic_calendar.sql` to the confirmed
-  non-production database and verify the public calendar, pending queue and
-  approval flow.
+- [x] Confirmed `sfi-dev` as `heghdoakirxqkzxsczak` under samuelfin.com on
+  2026-12-16. Applied migrations through `202612160002` there, including
+  `202612140002_manual_economic_calendar.sql`.
+- [ ] Verify the public calendar, pending queue and approval flow on development.
 - [ ] Confirm email signup and confirmation on `sfi-dev` with a free account.
 - [ ] Deploy the reviewed Phase 5 app and migration to production only after dev
   verification and a backup/restore check.

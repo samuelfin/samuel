@@ -28,28 +28,16 @@
 //
 // Re-running is safe. A rename already recorded for a company is reported and
 // left alone; so is a closed identifier row that already carries that symbol.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 
 const PILOT = "scripts/pilot-companies.json";
 
-/**
- * sfi-dev's project ref, allowlisted here rather than read from .env.local —
- * that file is exactly what could be pointing at production, so checking it
- * against itself proves nothing. Writing to any other project is refused.
- *
- * UNCONFIRMED, AND DELIBERATELY SO. This is the ref the technical lead named as
- * sfi-dev. The .env.local on this machine points at a different project
- * (hwvzpsgusxnbdgcffgcw), which is also the one the 3d migrations were pushed
- * to. One of the two is wrong, and a seed that guessed would be guessing about
- * which database gets written to. So the value stays as it was given, every
- * --confirm run refuses until somebody checks the project ref in the Supabase
- * dashboard and corrects this line, and the dry run prints the project it would
- * have written to so the mismatch is visible rather than inferred.
- */
-export const SFI_DEV_PROJECT_REF = "clxidaituakksriafvhd";
+// Confirmed in the samuelfin.com dashboard on 2026-12-16.
+// Keep the allowlist independent of the local credentials.
+export const SFI_DEV_PROJECT_REF = "heghdoakirxqkzxsczak";
 
 /** The earliest date SFI's own history covers. See the note above. */
 export const PILOT_HISTORY_FROM = "2020-01-01";
@@ -103,7 +91,8 @@ export function planRenames(pilot) {
 // ---------------------------------------------------------------------------
 
 function envValue(name) {
-  const line = readFileSync(".env.local", "utf8")
+  if (!existsSync(".env.development.local")) return "";
+  const line = readFileSync(".env.development.local", "utf8")
     .split(/\r?\n/)
     .find((l) => l.trim().startsWith(`${name}=`));
   return line ? line.trim().slice(name.length + 1).trim().replace(/^["']|["']$/g, "") : "";
@@ -125,7 +114,7 @@ async function main() {
   console.log(`Recorded renames — ${plan.length} in ${PILOT}`);
   console.log(confirm ? "Writing." : "Dry run. Nothing will be written.");
   console.log(
-    `Would write to project ${envRef ?? "(no Supabase URL found in .env.local)"}` +
+    `Would write to project ${envRef ?? "(no Supabase URL found in .env.development.local)"}` +
       (envRef === SFI_DEV_PROJECT_REF ? " — sfi-dev" : " — NOT sfi-dev; a write would be refused"),
   );
   console.log("");
@@ -169,11 +158,11 @@ async function main() {
     process.exit(2);
   }
   if (envRef !== SFI_DEV_PROJECT_REF) {
-    console.error(`Refusing: .env.local points at ${envRef ?? "no project"}, not sfi-dev (${SFI_DEV_PROJECT_REF}).`);
+    console.error(`Refusing: .env.development.local points at ${envRef ?? "no project"}, not sfi-dev (${SFI_DEV_PROJECT_REF}).`);
     process.exit(2);
   }
   if (!secret) {
-    console.error("Missing SUPABASE_SECRET_KEY in .env.local");
+    console.error("Missing SUPABASE_SECRET_KEY in .env.development.local");
     process.exit(2);
   }
 
