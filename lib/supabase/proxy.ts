@@ -8,8 +8,10 @@ function isPublicSitePath(pathname: string): boolean {
   return pathname === "/" || PUBLIC_PATHS.some((path) => path.endsWith("/") ? pathname.startsWith(path) : pathname === path || pathname.startsWith(`${path}/`));
 }
 
+const BEARER_API_PREFIX = "/api/v1/";
+
 export function isPublicPath(pathname: string): boolean {
-  return isPublicSitePath(pathname);
+  return pathname === "/api/docs" || pathname === "/api/openapi.json" || isPublicSitePath(pathname);
 }
 
 /**
@@ -44,6 +46,9 @@ export async function updateSession(request: NextRequest, requestHeaders?: Heade
     requestHeaders
       ? NextResponse.next({ request: { headers: withCurrentCookies(request, requestHeaders) } })
       : NextResponse.next({ request });
+
+  // Bearer routes authenticate in the handler and never need to refresh a browser session.
+  if (request.nextUrl.pathname.startsWith(BEARER_API_PREFIX)) return forward();
 
   // Without Supabase settings, pages render the setup screen (or local preview in development).
   if (!url || !key) return forward();

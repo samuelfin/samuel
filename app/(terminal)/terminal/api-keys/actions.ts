@@ -30,10 +30,11 @@ export async function createKeyAction(_prev: KeyActionState, formData: FormData)
 
 export async function revokeKeyAction(formData: FormData): Promise<void> {
   const user = await requireUser();
-  if (user.mode !== "authenticated") return;
+  if (user.mode !== "authenticated") throw new Error("Sign in to manage API keys.");
   const db = await createClient();
   const keyId = String(formData.get("key_id") ?? "");
-  if (!/^[0-9a-f-]{36}$/i.test(keyId)) return;
-  await db.rpc("revoke_api_key", { target_id: keyId });
+  if (!/^[0-9a-f-]{36}$/i.test(keyId)) throw new Error("Invalid key.");
+  const { error } = await db.rpc("revoke_api_key", { target_id: keyId });
+  if (error) throw new Error(error.code === "42501" ? "You are not authorised to revoke this key." : "The key could not be revoked.");
   revalidatePath("/terminal/api-keys");
 }

@@ -24,11 +24,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ reso
   if (!auth?.valid || !auth.api_key_id) return apiError("unauthorized", "The API key is invalid or revoked.", 401, { "WWW-Authenticate": "Bearer" });
 
   const rateHeaders = { "X-RateLimit-Remaining": String(auth.remaining ?? 0), "X-RateLimit-Limit": String(auth.rate_limit_per_minute ?? 60) };
-  const finish = async (status: number, count: number, payload: Response) => {
-    const { error } = await admin.rpc("record_api_usage", {
+  const recordUsage = (status: number, count: number) =>
+    admin.rpc("record_api_usage", {
       p_key_id: auth.api_key_id!, p_endpoint: definition.endpoint, p_status: status,
       p_count: count, p_duration: Math.max(0, Date.now() - started),
     });
+  const finish = async (status: number, count: number, payload: Response) => {
+    const { error } = await recordUsage(status, count);
+    if (error && status >= 200 && status < 300) return payload;
     if (error) return apiError("metering_unavailable", "Request recording failed; retry later.", 503);
     return payload;
   };
