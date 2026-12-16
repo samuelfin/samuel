@@ -1,5 +1,18 @@
 # World Bank and EIA setup
 
+## Nigeria energy
+
+Migration `202612160001` adds two independent datasets. The existing EIA Windows task checks both with the same key as US production. Each requires a separate active licence. A failed series leaves the other successful submissions intact and returns a failed job exit code for retry.
+
+| Nigeria series | EIA international product and activity | Period | Unit |
+|---|---|---|---|
+| Crude production including lease condensate | 57, 1 | Monthly | Thousand barrels per day |
+| Petroleum and other liquids consumption | 5, 2 | Annual | Thousand barrels per day |
+
+Use the international route with country NGA, country type c and unit TBPD. Only unflagged completed periods can enter pending review. Verify the release date against the source edition. The period end and import time do not establish it.
+
+The EIA Nigeria reserves query returned coal, with no crude oil observations. The Nigeria brief cites OPEC for crude reserves. The Economy page links to the brief and the separate NUPRC oil and condensate declaration. No reserve values are ingested or displayed. Require an exact product, unit, effective date and publication rights before enabling a reserves feed.
+
 These two Phase 7 collectors are independent. Each writes at most 12 periods per series per run to a private queue. The project ships no active licences, scheduled jobs, sample figures or credentials.
 
 Migration `202612150004` adds five annual Nigeria series from WDI source 2. Each has its own dataset and licence. The World Bank job now checks six series, including GDP. It keeps successful series if another fails and returns a failed exit status so Windows can retry. Existing periods with unchanged values are skipped.

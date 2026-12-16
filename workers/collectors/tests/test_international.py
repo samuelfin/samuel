@@ -57,17 +57,37 @@ class InternationalTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 collect(source, "manual")
             os.environ[f"SFI_{source.upper()}_ENABLED"] = "1"
+            os.environ["EIA_API_KEY"] = "private-sentinel"
             writer.return_value.series_licence.side_effect = RuntimeError()
             with self.assertRaises(RuntimeError):
                 collect(source, "manual")
         fetch.assert_not_called()
 
+    def test_nigeria_rejects_wrong_geography_product_flow_unit_and_flags(self):
+        row = dict(period="2000-01", countryRegionId="NGA", countryRegionTypeId="c", productId="57",
+                   activityId="1", unit="TBPD", dataFlagId=None, value="1.23456789012345")
+        for change in ({"countryRegionId":"USA"}, {"countryRegionTypeId":"r"}, {"productId":"7"},
+                       {"activityId":"6"}, {"unit":"BB"}, {"dataFlagId":"F"}, {"value":"-1"}):
+            with self.assertRaises(ValueError):
+                parse("eia", encode(dict(row, **change)), "eia-nga-production")
+        with self.assertRaises(ValueError):
+            parse("eia", encode(row), "eia-nga-consumption")
+
     @patch.dict(os.environ, {"SFI_EIA_ENABLED": "1", "EIA_API_KEY": "private-sentinel"})
     @patch("sfi_collectors.international.fetch")
     @patch("sfi_collectors.international.CollectorWriter")
     def test_no_key_in_staging(self, writer, fetch):
-        fetch.return_value.body = encode(EIA)
+        from types import SimpleNamespace
+        row = dict(period="2000-01", countryRegionId="NGA", countryRegionTypeId="c", productId="57",
+                   activityId="1", unit="TBPD", dataFlagId=None, value="1.23456789012345")
+        annual = dict(row, productId="5", activityId="2", period="2000")
+        fetch.side_effect = [SimpleNamespace(body=data) for data in (
+            encode(EIA), encode(row), encode(annual).replace(b'monthly', b'annual'))]
+        writer.return_value.stage_series.return_value = {"received":1,"inserted":1}
         collect("eia", "manual")
         self.assertEqual(fetch.call_args.kwargs["redirects"], 0)
-        self.assertNotIn("private-sentinel", str(writer.return_value.stage_series.call_args))
-        writer.return_value.stage_series.assert_called_once()
+        calls = writer.return_value.stage_series.call_args_list
+        self.assertNotIn("private-sentinel", str(calls))
+        self.assertEqual([call.args[0] for call in calls],
+                         ["eia-us-crude-production","eia-nga-production","eia-nga-consumption"])
+        self.assertEqual(calls[1].args[2][0]["value"], row["value"])

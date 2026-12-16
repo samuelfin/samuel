@@ -88,6 +88,7 @@ describe("migrations", () => {
       "202612150002_international_series.sql",
       "202612150003_international_corrections.sql",
       "202612150004_nigeria_wdi.sql",
+      "202612160001_nigeria_energy.sql",
     ]);
   });
 });

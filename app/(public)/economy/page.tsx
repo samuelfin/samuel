@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { HEADLINE_INDICATOR_IDS, INDICATORS, NIGERIA_WDI, unitLabel } from "@/lib/catalog/indicators";
+import { HEADLINE_INDICATOR_IDS, INDICATORS, NIGERIA_ENERGY, NIGERIA_WDI, unitLabel } from "@/lib/catalog/indicators";
 import { listPublicIndicatorHistory, listPublicIndicators } from "@/lib/data/public";
 import { EconomicLineChart } from "@/components/public/economic-line-chart";
 import { SeriesHistory } from "@/components/public/series-history";
@@ -7,7 +7,7 @@ import styles from "@/components/public/series-history.module.css";
 
 export const metadata = { title: "Economy | SAMUEL", description: "Nigerian economic indicators and US oil production with reported figures and sources." };
 const featured = ["wb-nga-gdp-usd", "eia-us-crude-production"];
-const histories = [...featured, ...HEADLINE_INDICATOR_IDS, ...NIGERIA_WDI.map(d => d.id)];
+const histories = [...featured, ...HEADLINE_INDICATOR_IDS, ...NIGERIA_WDI.map(d => d.id), ...NIGERIA_ENERGY.map(d => d.id)];
 
 export default async function EconomyPage() {
   const [latest, ...results] = await Promise.allSettled([
@@ -23,7 +23,7 @@ export default async function EconomyPage() {
   return <div className="section-page">
     <header className="section-hero">
       <p className="section-eyebrow">SAMUEL ECONOMY</p>
-      <h1>Nigeria’s economy and US oil production</h1>
+      <h1>Nigeria’s economy and oil markets</h1>
       <p>Select a point to see its value or expand the table for the original reported figures.</p>
       <Link className="section-cta" href="/economy/inflation">Explore inflation intelligence <span aria-hidden="true">→</span></Link>
     </header>
@@ -31,6 +31,23 @@ export default async function EconomyPage() {
       <p className="section-empty">Some observations are temporarily unavailable. Try again later.</p>}
     <section className={styles.grid} aria-label="Historical indicators">
       {featured.map(id => <SeriesHistory key={id} annual={id === "wb-nga-gdp-usd"} points={history.get(id) ?? []} />)}
+    </section>
+    <section aria-label="Nigeria oil and petroleum">
+      <p className="section-eyebrow">US EIA · NIGERIA</p>
+      <h2>Oil production, consumption and reserves</h2>
+      <div className={styles.grid}>
+        {NIGERIA_ENERGY.map(series => <SeriesHistory key={series.id} series={series}
+          annual={series.frequency === "annual"} points={history.get(series.id) ?? []} />)}
+      </div>
+      <article className={styles.card}>
+        <h2>Proved crude oil reserves</h2>
+        <p className="economy-pending">Pending verification</p>
+        <p>EIA’s Nigeria brief cites OPEC for proved oil reserves. The international API has no Nigerian crude reserves series available for this chart.</p>
+        <a href="https://www.eia.gov/international/analysis/country/NGA" target="_blank" rel="noreferrer">Read the EIA Nigeria brief ↗</a>
+        <p>For Nigeria’s separate measure of oil and condensate reserves, see the{" "}
+          <a href="https://www.nuprc.gov.ng/media/news/5fa3f1a3c8223aa7c4dc4a39" target="_blank" rel="noreferrer">
+            NUPRC statement for 1 January 2026 ↗</a>.</p>
+      </article>
     </section>
     <section aria-label="World Bank Nigeria indicators">
       <p className="section-eyebrow">WORLD BANK · NIGERIA</p>
@@ -46,7 +63,7 @@ export default async function EconomyPage() {
           <EconomicLineChart points={history.get(id) ?? []} title={INDICATORS.find(d => d.id === id)?.name ?? id} />
         </article>)}</div>
     </section>}
-    <div className="economy-grid">{INDICATORS.filter(d => !featured.includes(d.id) && d.source !== "world_bank").map(definition => {
+    <div className="economy-grid">{INDICATORS.filter(d => d.source !== "eia" && d.source !== "world_bank").map(definition => {
       const item = bySeries.get(definition.id);
       return <article className="economy-card" key={definition.id}>
         <div className="economy-card-top"><span>{definition.category}</span><span>{definition.frequency.replaceAll("_", " ")}</span></div>

@@ -21,6 +21,10 @@ WDI = {
 }
 WB = "https://api.worldbank.org/v2/country/NGA/indicator/{}?format=json&source=2&per_page=100"
 EIA = "https://api.eia.gov/v2/seriesid/PET.MCRFPUS2.M"
+NIGERIA = {
+    "eia-nga-production": ("57", "1", "monthly"),
+    "eia-nga-consumption": ("5", "2", "annual"),
+}
 
 
 def parse(provider: str, body: bytes, series: str = "wb-nga-gdp-usd") -> list[dict[str, str]]:
@@ -32,7 +36,8 @@ def parse(provider: str, body: bytes, series: str = "wb-nga-gdp-usd") -> list[di
             raise ValueError("Incomplete World Development Indicators response")
     elif provider == "eia":
         response = payload["response"]
-        if response["frequency"] != "monthly" or payload.get("error"):
+        frequency = NIGERIA[series][2] if series in NIGERIA else "monthly"
+        if response["frequency"] != frequency or payload.get("error"):
             raise ValueError("Unexpected EIA response")
         rows = response["data"]
         # The legacy-ID translator may supply the whole series instead of a page.
@@ -58,13 +63,25 @@ def parse(provider: str, body: bytes, series: str = "wb-nga-gdp-usd") -> list[di
                 raise ValueError("Invalid year")
             end = date(int(period), 12, 31)
         else:
-            if row["series"] != "MCRFPUS2" or row["units"] != "MBBL/D" or row["duoarea"] != "NUS":
+            if series in NIGERIA:
+                product, activity, _ = NIGERIA[series]
+                if (row["countryRegionId"] != "NGA" or row["countryRegionTypeId"] != "c"
+                        or row["productId"] != product or row["activityId"] != activity or row["unit"] != "TBPD"):
+                    raise ValueError("Unexpected Nigeria energy series")
+                if row["dataFlagId"] is not None:
+                    continue
+            elif row["series"] != "MCRFPUS2" or row["units"] != "MBBL/D" or row["duoarea"] != "NUS":
                 raise ValueError("Unexpected crude production series")
             period = row["period"]
-            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}", period):
+            if frequency == "annual":
+                if not re.fullmatch(r"[0-9]{4}", period):
+                    raise ValueError("Invalid year")
+                end = date(int(period), 12, 31)
+            elif not re.fullmatch(r"[0-9]{4}-[0-9]{2}", period):
                 raise ValueError("Invalid month")
-            year, month = map(int, period.split("-"))
-            end = date(year, month, calendar.monthrange(year, month)[1])
+            else:
+                year, month = map(int, period.split("-"))
+                end = date(year, month, calendar.monthrange(year, month)[1])
             if row["value"] is None:
                 continue
         value = str(row["value"])
@@ -103,12 +120,27 @@ def collect_series(provider: str, trigger: str) -> dict:
             raise RuntimeError(f"World Bank series failures {failed}")
         return {"series": results, "inserted": sum(item["inserted"] for item in results),
                 "received": sum(item["received"] for item in results)}
-    licence = writer.series_licence(series)
-    key = os.environ["EIA_API_KEY"].strip()
+    key = os.getenv("EIA_API_KEY", "").strip()
     if not key:
         raise RuntimeError("Missing EIA key")
-    url = EIA + "?" + urlencode({
-        "sort[0][column]": "period", "sort[0][direction]": "desc", "length": 12, "api_key": key,
-    })
-    response = fetch(url, frozenset({"api.eia.gov"}), max_bytes=1048576, redirects=0)
-    return writer.stage_series(series, licence, parse(provider, response.body), trigger)
+    results, failed = [], []
+    for name in (series, *NIGERIA):
+        try:
+            licence = writer.series_licence(name)
+            endpoint = EIA
+            params = {"sort[0][column]": "period", "sort[0][direction]": "desc", "length": "12", "api_key": key}
+            if name in NIGERIA:
+                product, activity, frequency = NIGERIA[name]
+                endpoint = "https://api.eia.gov/v2/international/data/"
+                params.update({"frequency": frequency, "data[]": "value", "facets[productId][]": product,
+                               "facets[activityId][]": activity, "facets[countryRegionId][]": "NGA",
+                               "facets[unit][]": "TBPD"})
+            response = fetch(endpoint + "?" + urlencode(params), frozenset({"api.eia.gov"}),
+                             max_bytes=1048576, redirects=0)
+            results.append(writer.stage_series(name, licence, parse(provider, response.body, name), trigger))
+        except Exception as exc:
+            failed.append((name, type(exc).__name__))
+    if failed:
+        raise RuntimeError(f"EIA series failures {failed}")
+    return {"series": results, "inserted": sum(item["inserted"] for item in results),
+            "received": sum(item["received"] for item in results)}

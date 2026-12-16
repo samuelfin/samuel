@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { PublicIndicator } from "@/lib/data/public";
-import type { NIGERIA_WDI } from "@/lib/catalog/indicators";
+import type { NIGERIA_ENERGY, NIGERIA_WDI } from "@/lib/catalog/indicators";
 import styles from "./series-history.module.css";
 
 const month = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
@@ -10,13 +10,14 @@ const price = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3, minimum
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export function SeriesHistory({ points, annual, series }: {
-  points: PublicIndicator[]; annual: boolean; series?: (typeof NIGERIA_WDI)[number];
+  points: PublicIndicator[]; annual: boolean; series?: (typeof NIGERIA_WDI | typeof NIGERIA_ENERGY)[number];
 }) {
   const [selected, select] = useState<string | null>(null);
   const title = series?.name ?? (annual ? "Nigeria GDP" : "US crude oil production");
   const population = series?.unit === "count";
   const percent = series?.unit === "percent";
-  const divisor = population ? 1e6 : series ? 1 : annual ? 1e9 : 1000;
+  const energy = series ? series.source === "eia" : !annual;
+  const divisor = energy ? 1000 : population ? 1e6 : series ? 1 : 1e9;
   const rows = points.map(p => {
     const year = Number(p.periodStart.slice(0, 4));
     const slot = annual ? year : year * 12 + Number(p.periodStart.slice(5, 7));
@@ -37,13 +38,13 @@ export function SeriesHistory({ points, annual, series }: {
   const x = (slot: number) => 62 + 454 * (slot - rows[0].slot) / width;
   const y = (v: number) => 166 - 148 * (v - bottom) / (count * step);
   const colour = annual ? "#096e68" : "#28569a";
-  const unit = population ? "million people" : series ? "" : annual ? "billion" : "million barrels/day";
-  const axis = population ? "Millions of people" : percent ? "Percent" : series ? "Current US$ per person" :
-    annual ? "Current US$ · billions" : "Million barrels per day";
+  const unit = energy ? "million barrels/day" : population ? "million people" : series ? "" : "billion";
+  const axis = energy ? "Million barrels per day" : population ? "Millions of people" :
+    percent ? "Percent" : series ? "Current US$ per person" : "Current US$ · billions";
   const format = (v: number) => percent ? price.format(v) + "%" :
-    population || !annual ? price.format(v) : "$" + v.toLocaleString("en-US",{ minimumFractionDigits:2, maximumFractionDigits:2 });
+    population || energy ? price.format(v) : "$" + v.toLocaleString("en-US",{ minimumFractionDigits:2, maximumFractionDigits:2 });
   return <article className={styles.card}>
-    <div className={styles.top}><span>{annual ? "World Bank" : "US EIA"} · Reported</span><span>{annual ? "Annual" : "Monthly"}</span></div>
+    <div className={styles.top}><span>{energy ? "US EIA" : "World Bank"} · Reported</span><span>{annual ? "Annual" : "Monthly"}</span></div>
     <h2>{title}</h2>
     <div className={styles.number} aria-live="polite">
       <strong>{format(current.amount)}</strong> {unit}
@@ -77,16 +78,16 @@ export function SeriesHistory({ points, annual, series }: {
     </svg>}
     <details className={styles.data}>
       <summary>Reported figures · {rows.length} periods</summary>
-      <table><thead><tr><th>Period</th><th>{population ? "People" : percent ? "%" : annual ? "Current US$" : "Thousand bbl/day"}</th><th>{annual ? "WDI release" : "EIA edition"}</th></tr></thead>
+      <table><thead><tr><th>Period</th><th>{population ? "People" : percent ? "%" : energy ? "Thousand bbl/day" : "Current US$"}</th><th>{energy ? "EIA edition" : "WDI release"}</th></tr></thead>
         <tbody>{[...rows].reverse().map(p => <tr key={p.periodEnd}><td>{p.label}</td>
           <td>{p.value.replace(/^\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g,","))}</td>
           <td>{!series && p.publishedAt.slice(0,10) === "2026-12-15" && !p.correctionReason ? "Pending verification" : date.format(new Date(p.publishedAt))}</td>
         </tr>)}</tbody></table>
     </details>
     <footer className={styles.credit}>
-      <a href={current.sourceUri} target="_blank" rel="noreferrer">{annual ? "World Bank · World Development Indicators" : "U.S. Energy Information Administration (EIA)"} ↗</a>
-      {annual ? <p>{series?.credit ?? "National statistical offices, central banks, OECD and World Bank"}. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. {series?.definition ?? "Current prices reflect exchange rate changes."}</p> :
-        <p>US field production of crude oil. Monthly average daily rate.</p>}
+      <a href={current.sourceUri} target="_blank" rel="noreferrer">{energy ? "U.S. Energy Information Administration (EIA)" : "World Bank · World Development Indicators"} ↗</a>
+      {energy ? <p>{series?.definition ?? "US field production of crude oil. Monthly average daily rate."}</p> :
+        <p>{series?.source === "world_bank" ? series.credit : "National statistical offices, central banks, OECD and World Bank"}. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. {series?.definition ?? "Current prices reflect exchange rate changes."}</p>}
     </footer>
   </article>;
 }

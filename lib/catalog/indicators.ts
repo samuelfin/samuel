@@ -33,7 +33,17 @@ export const NIGERIA_WDI = [
     source: "world_bank", frequency: "annual", definition: "GDP per person in current US dollars.", credit: "National statistical offices, central banks, OECD and World Bank" },
 ] as const;
 
+export const NIGERIA_ENERGY = [
+  { id: "eia-nga-production", name: "Nigeria crude oil production", frequency: "monthly",
+    source: "eia", category: "Commodities", unit: "barrels_per_day", magnitude: "thousands",
+    definition: "Crude oil including lease condensate. Monthly average in thousands of barrels per day." },
+  { id: "eia-nga-consumption", name: "Nigeria petroleum consumption", frequency: "annual",
+    source: "eia", category: "Commodities", unit: "barrels_per_day", magnitude: "thousands",
+    definition: "Petroleum and other liquids. Annual average in thousands of barrels per day." },
+] as const;
+
 export const INDICATORS: readonly IndicatorDefinition[] = [
+  ...NIGERIA_ENERGY,
   ...NIGERIA_WDI,
   {
     id: "cpi-headline-yoy",

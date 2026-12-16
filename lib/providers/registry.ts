@@ -72,6 +72,8 @@ export const DATASETS = {
   "world_bank.nga_growth": "world_bank",
   "world_bank.nga_percapita": "world_bank",
   "eia.us_crude": "eia",
+  "eia.nga_production": "eia",
+  "eia.nga_consumption": "eia",
   "economy.observations": "nbs",
   "cbn.publications": "cbn",
   "nbs.publications": "nbs",

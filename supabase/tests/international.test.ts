@@ -19,6 +19,8 @@ async function role<T>(name: "anon" | "sfi_collector" | "service_role", fn: () =
 for (const [provider, series, period] of [
   ["world_bank", "wb-nga-gdp-usd", "2001"],
   ["eia", "eia-us-crude-production", "2001-02"],
+  ["eia", "eia-nga-production", "2001-02"],
+  ["eia", "eia-nga-consumption", "2001"],
 ]) {
   it(provider + " enforces licences, separation of roles, revisions and revocation", async () => {
     const licence = (await db.query<{id:string}>(`
@@ -37,6 +39,9 @@ for (const [provider, series, period] of [
     await db.query("update public.data_licences set allows_collection=true where id=$1",[licence]);
     await expectSqlError(stage("1",{review_status:"approved"}));
     await expectSqlError(stage("NaN"));
+    if (series.startsWith("eia-nga-")) {
+      await expectSqlError(stage("1", {period: period === "2001" ? "2001-02" : "2001"}));
+    }
     await expectSqlError(stage("-1"));
     await expectSqlError(stage("1",{period:"2999"}));
     expect(await stage("1")).toBe(1);
@@ -54,6 +59,15 @@ for (const [provider, series, period] of [
     await expectSqlError(review(first));
     expect(await role("anon",read)).toEqual([{value:"1"}]);
     expect(await asUser(db,reader,read)).toEqual([{value:"1"}]);
+    if (series.startsWith("eia-nga-")) {
+      const citation = await role("anon",()=>db.query<{source_uri:string}>("select source_uri from reader_economic_observations where series_id=$1",[series]));
+      expect(citation.rows[0].source_uri).toContain("eia.gov/opendata/browser/international?countryRegionId=NGA&productId=" +
+        (series === "eia-nga-production" ? "57&activityId=1&unit=TBPD&frequency=monthly" : "5&activityId=2&unit=TBPD&frequency=annual"));
+      await db.query("update public.data_licences set status='terminated' where id=$1",[licence]);
+      expect(await role("anon",read)).toEqual([]);
+      await expectSqlError(stage("5"));
+      return;
+    }
     const fix = (await db.query<{id:string}>(`
       insert into public.international_corrections(original_id,release_date,note,evidence)
       select observation_id,'2002-01-01','Correct source date','https://www.eia.gov/test'
