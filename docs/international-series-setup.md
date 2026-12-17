@@ -98,7 +98,17 @@ Migration `202612150003` adds a private correction queue. The operator staged th
 
 The GDP dates identify announced WDI updates for the matching archive versions. The EIA date identifies the checked edition of the monthly series. Earlier individual revision dates remain unconfirmed. The public history tables mark the original import dates as pending verification until corrected. Chart labels use billions of current US dollars and millions of barrels per day. Expand the tables for the provider units and precision. Both licences have derived data disabled.
 
-At `/admin/international`, an analyst, editor or platform administrator checks each original source, the period, the scale and the value. Use the provider's verified release date for the observation or revision. A date is stored at midnight UTC as a date convention. Do not substitute retrieval time. Leave uncertain records pending. Document the evidence in the review reason. API page 1 and the provider series plus period identify the record. The evidence digest covers the stored candidate, not an entire HTTP response.
+At `/admin/international`, an analyst, editor or platform administrator checks each original source, the period, the scale and the value. Use the provider's verified release date for the observation or revision. A date is stored at midnight UTC as a date convention. Never substitute retrieval or review time. Leave unverified figures pending. Document the evidence in the review reason. API page 1 and the provider series plus period identify the record. The evidence digest covers the stored candidate.
+
+### Verified values awaiting publication dates
+
+Apply migration `202612170002_international_value_reviews.sql` before deploying the updated desk and Economy page. The migration itself approves no data.
+
+For Nigerian WDI inflation and EIA crude production and petroleum consumption, a reviewer who has verified a figure against the source can leave the date blank and choose **Approve value, date pending**. Record the exact source edition, period, units, value comparison and outstanding date question. This option is unavailable for revisions to an existing dated observation. The database records the reviewer and actual review time separately and leaves the source publication date null.
+
+The Economy history shows **Publication date pending verification**. Undated approvals stay outside the dated observation table, redistribution API and AI evidence. A newer candidate, lost display or collection rights, or a changed licence removes the value from that history. The original review remains on record.
+
+When the provider confirms the date, enter it with the supporting evidence and choose **Confirm publication date**. The dated approval replaces the pending display and preserves both reviews. Choose **Withdraw value** with a reason to reject the candidate and remove it from display.
 
 Approval requires an active dataset with its linked, current display licence. The decision and reviewer are recorded separately. Revised releases supersede earlier approvals only after review. Verify the exact period, unit and source credit on `/economy` as both an anonymous and a signed-in reader. Check that the public snapshot excludes these series. Repeating a run should insert zero rows if the readings did not change.
 
