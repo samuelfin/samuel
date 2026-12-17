@@ -17,6 +17,7 @@ it("labels an undated chart point and its table cell without substituting a revi
     }],
   }));
   const pending = render(null);
+  expect(pending.match(/Period ending 2001-01-31/g)).toHaveLength(2);
   expect(pending.match(/Publication date pending verification/g)).toHaveLength(2);
   expect(pending).toContain("Value reviewed 1 Apr 2001");
   expect(pending).not.toContain("1 Mar 2001");

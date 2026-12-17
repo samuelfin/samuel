@@ -51,7 +51,7 @@ export function SeriesHistory({ points, annual, series }: {
       <span>{current.label}</span>
     </div>
     {!current.publishedAt && <p className="economy-pending" role="status">
-      Publication date pending verification
+      Period ending {current.periodEnd} · Publication date pending verification
       {current.reviewedAt && <> · Value reviewed {date.format(new Date(current.reviewedAt))}</>}
     </p>}
     <div className={styles.axis}>{axis}</div>
@@ -83,7 +83,7 @@ export function SeriesHistory({ points, annual, series }: {
     <details className={styles.data}>
       <summary>Reported figures · {rows.length} periods</summary>
       <table><thead><tr><th>Period</th><th>{population ? "People" : percent ? "%" : energy ? "Thousand bbl/day" : "Current US$"}</th><th>{energy ? "EIA edition" : "WDI release"}</th></tr></thead>
-        <tbody>{[...rows].reverse().map(p => <tr key={p.periodEnd}><td>{p.label}</td>
+        <tbody>{[...rows].reverse().map(p => <tr key={p.periodEnd}><td>{p.publishedAt ? p.label : <>Period ending {p.periodEnd}</>}</td>
           <td>{p.value.replace(/^\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g,","))}</td>
           <td>{!p.publishedAt || (!series && p.publishedAt.slice(0,10) === "2026-12-15" && !p.correctionReason)
             ? "Publication date pending verification" : date.format(new Date(p.publishedAt))}</td>

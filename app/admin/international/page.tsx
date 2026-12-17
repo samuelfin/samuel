@@ -108,7 +108,7 @@ export default async function InternationalDesk({ searchParams }: {
       })}
       <section className="admin-panel">
         <h2>Open reviews {queue?.data && "· " + queue.data.length}</h2>
-        <p>Enter the provider’s release or revision date when confirmed. If only the date is missing, leave it blank and use “Approve value, date pending” where available. This publishes the verified figure with a pending date label. Check any prefilled evidence before approving. For a dated approval or rejection, replace the draft with your reason. Leave unverified values in the queue.</p>
+        <p>Check the figure and review reason. If only the publication date is missing, leave it blank and click Approve value for the period shown. The public chart and table will show the period end and flag the publication date as pending. For a dated approval or rejection, replace the draft with your reason. Leave unverified values in the queue.</p>
         {queue?.data && <p>Values approved and awaiting dates · {queue.data.filter(r => r.value_reviewed_at).length}</p>}
         {!queue?.data ? <p>Review queue unavailable.</p> : !queue.data.length ? <p>No pending observations.</p> :
           queue.data.map(row => <article className="review-row" key={row.id}>
@@ -122,10 +122,10 @@ export default async function InternationalDesk({ searchParams }: {
             </div>
             <form action={review} className="review-row-actions">
               <input type="hidden" name="candidate" value={row.id} />
-              <label>Publication date <input required type="date" name="release" min={row.period_end} max={row.retrieved_at.slice(0,10)} /></label>
+              <label>Source publication date <input required type="date" name="release" min={row.period_end} max={row.retrieved_at.slice(0,10)} /></label>
               <label>Review reason <input required key={row.value_reviewed_at ?? "new"} name="reason" defaultValue={reviewDraft(row)} maxLength={500} /></label>
-              <button name="decision" value="approve">{row.value_reviewed_at ? "Confirm publication date" : "Approve"}</button>
-              {row.can_review_value && <button name="decision" value="value-only" formNoValidate>Approve value, date pending</button>}
+              <button name="decision" value="approve">{row.value_reviewed_at ? "Confirm publication date" : "Approve with source date"}</button>
+              {row.can_review_value && <button name="decision" value="value-only" formNoValidate>Approve value · Period ending {row.period_end}</button>}
               <button name="decision" value="reject" formNoValidate>{row.value_reviewed_at ? "Withdraw value" : "Reject"}</button>
             </form>
           </article>)}
