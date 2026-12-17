@@ -133,9 +133,42 @@ create table public.sector_classification_rules (
 | 7 | Self-review allowed when off, flagged | 9 |
 | 8 | `sector_versions` row cannot be DELETEd or UPDATEd | 6 |
 
+#### Proposed starting list (open — CEO + economist confirm before seeding)
+
+**Top-level sectors already exist.** The 12 NGX sectors are seeded in `202611180001_data_foundation.sql` (`classification = 'ngx'`). Stage A reuses them unchanged; it adds no new top-level NGX sectors.
+
+**Proposed sub-sectors** (not seeded until confirmed):
+
+| Sector (`id`) | Proposed sub-sectors |
+|---|---|
+| Oil and Gas (`oil_and_gas`) | Upstream (exploration and production); Midstream (pipelines, gas processing); Downstream: refining; Downstream: marketing and retail; Gas and LNG; Oilfield services |
+| Agriculture (`agriculture`) | Crop production; Livestock and poultry; Fisheries and aquaculture; Agro-processing; Agri-inputs (fertiliser, seeds, agrochemicals) |
+| ICT (`ict`) | Telecom services; Telecom infrastructure (towers, fibre); Internet and digital services; IT services and software |
+| Financial Services (`financial_services`) | Banking; Insurance; Pensions and asset management; Capital markets and brokerage; Payments and fintech; Microfinance and mortgage |
+| Utilities (`utilities`) | Power generation; Power transmission; Power distribution (DisCos); Renewables; Water |
+| Industrial Goods (`industrial_goods`) | Cement and building materials; Chemicals and paints; Packaging; Steel and metal fabrication |
+| Consumer Goods (`consumer_goods`) | Food products; Beverages; Personal and household products; Tobacco |
+| Natural Resources (`natural_resources`) | Solid minerals and mining; Metals |
+| Healthcare (`healthcare`) | Pharmaceuticals; Healthcare providers; Medical supplies |
+| Construction/Real Estate (`construction_real_estate`) | Construction and engineering; Real estate development; Property investment and REITs |
+| Services (`services`) | Transport and logistics; Aviation; Hospitality and tourism; Media and entertainment; Education |
+| Conglomerates (`conglomerates`) | Diversified holdings (no sub-sectors) |
+
+Tags are many-to-many, so a document can carry more than one sector. For example, a Dangote fertiliser report can be tagged both Agriculture › Agri-inputs and Industrial Goods.
+
+**Proposed cross-cutting themes (open decision, separate from NGX sectors).** Much incoming material, such as CBN monetary policy, NBS inflation and GDP, and DMO debt reports, belongs to no industry. Rather than forcing it into Financial Services, add themes as rows with a different `classification` value (e.g. `'sfi_theme'`), so NGX sector pages stay clean:
+
+- Macroeconomy (GDP, inflation, interest rates, FX)
+- Public finance and debt
+- Trade and balance of payments
+- Policy and regulation
+
+If themes are approved, the source rule "CBN monetary policy → financial_services" in the auto-tagger becomes "→ Macroeconomy".
+
 #### Open decisions
 
-- Starting sub-sector list: CEO + economist must confirm before seeding.
+- Confirm or change the proposed sub-sector list above: CEO + economist must confirm before seeding.
+- Whether to add the cross-cutting themes, and under what `classification` value.
 - Which existing economic series get retroactive sector tags: economist decides.
 
 #### Rule 12
