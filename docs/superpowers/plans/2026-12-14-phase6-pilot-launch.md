@@ -43,6 +43,7 @@ represented as complete by this plan.
   is implemented; do not enable it before enrollment or staff may be locked out.
 - [ ] Complete a light external penetration test; track findings and retest
   critical fixes.
+- [ ] No MockSAML or test SAML connection on the production project.
 - [ ] Run the phase security review and high-severity code review against the
   final release candidate.
 - [ ] Verify all 18 pilot instruments against the NGX directory. No corporate
