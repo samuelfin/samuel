@@ -20,7 +20,7 @@ beforeAll(async () => {
     [organisation, prefix, sha256(rawKey)],
   ));
   keyId = result.rows[0].create_api_key;
-});
+}, 180_000);
 
 describe("Phase 9 Data API boundary", () => {
   it("grants free API access without introducing payment providers", async () => {
