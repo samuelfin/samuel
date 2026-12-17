@@ -1,4 +1,4 @@
-# Sector Data Bank — Plan
+# Samuel Vault — Sector Data Bank Plan
 
 > **Status:** plan only, not approved to build.
 > **Branch:** `feat/sector-databank` (from main).
@@ -6,7 +6,14 @@
 
 ## Goal
 
-Our own sector data bank. Staff upload PDFs (EIA, OPEC, NBS, CBN, company reports such as Dangote). The system reads each one, sorts it into sectors (agriculture, ICT/telecoms, oil and gas, power, banking, manufacturing, etc.), extracts figures into our standardised format, and later Claude drafts "storyline" briefings from approved data.
+**Samuel Vault** ("Vault") is the PDF intake/sorting tool and sector data bank behind it. Staff upload PDFs (EIA, OPEC, NBS, CBN, company reports such as Dangote). The system reads each one, sorts it into sectors (agriculture, ICT/telecoms, oil and gas, power, banking, manufacturing, etc.), extracts figures into our standardised format, and later Claude drafts "storyline" briefings from approved data.
+
+### Naming convention
+
+- **User-facing:** "Samuel Vault" (full) / "Vault" (short). Admin nav item: "Vault". Page titles: "Vault · Intake queue", "Vault · Sector review", "Vault · Agriculture", etc.
+- **Code:** one constant holds the display name — `lib/brand.ts: VAULT_NAME = "Samuel Vault"`. Route directory: `app/admin/vault/*`. No hard-coded product name across pages.
+- **Database:** neutral, descriptive names (`sectors`, `sub_sectors`, `document_sector_tags`, `sector_classification_rules`, etc.). A future rename only touches labels, not schema.
+- **Existing features** are not renamed.
 
 ---
 
@@ -100,16 +107,18 @@ create table public.sector_classification_rules (
 2. **Source rules** fire first: OPEC documents → oil_and_gas, CBN monetary policy → financial_services, NBS agricultural → agriculture, EIA → oil_and_gas (upstream).
 3. **Keyword rules** fire second on the extracted text (from `extract_document` in Phase 7): "crude oil" → oil_and_gas, "interest rate" → financial_services, "kilowatt" → utilities/power, etc.
 4. All output is **PENDING tags only** — `review_status = 'pending'`, `tagged_by_system = 'rule_classifier'`. Never approved. Rule 1, rule 11.
-5. Staff review queue: a `review_sector_tag` function and UI at `/terminal/sectors/review`.
+5. Staff review queue: a `review_sector_tag` function and UI at `/admin/vault/sector-review` (page title: "Vault · Sector review").
 
 #### Files
 
 | File | Purpose |
 |---|---|
+| `lib/brand.ts` | `VAULT_NAME = "Samuel Vault"` — single source for the display name |
+| `app/admin/vault/page.tsx` | Vault landing / intake queue ("Vault · Intake queue") — lists uploaded documents pending classification |
 | `supabase/migrations/YYYYMMDD_sector_taxonomy_and_tags.sql` | Sub-sectors, sector_versions, tag tables, classification rules, review function, triggers, RLS |
 | `supabase/tests/sector-databank.test.ts` | Attack tests for taxonomy, tags, review, classifier output |
-| `app/terminal/sectors/review/page.tsx` | Staff pending-tag review queue |
-| `app/terminal/sectors/review/actions.ts` | Server actions for tag review |
+| `app/admin/vault/sector-review/page.tsx` | Staff pending-tag review queue ("Vault · Sector review") |
+| `app/admin/vault/sector-review/actions.ts` | Server actions for tag review |
 
 #### Attack tests
 
@@ -210,8 +219,8 @@ Typecheck, full vitest suite, Python collector tests.
 
 | File | Purpose |
 |---|---|
-| `app/sectors/page.tsx` | Public sector index — server component |
-| `app/sectors/[slug]/page.tsx` | Public sector detail — server component |
+| `app/sectors/page.tsx` | Public sector index — server component ("Vault · Sectors") |
+| `app/sectors/[slug]/page.tsx` | Public sector detail — server component ("Vault · Agriculture", etc.) |
 | `lib/data/sectors.ts` | Data-fetching functions for sector pages (approved + licensed filter) |
 | `components/public/sector-series-chart.tsx` | Sector economic series chart (wraps existing 3d chart) |
 | `supabase/tests/sector-pages.test.ts` | Attack tests for display rules |
@@ -285,8 +294,8 @@ Typecheck, full vitest suite, `/security-review`.
 |---|---|
 | `supabase/migrations/YYYYMMDD_sector_storylines.sql` | Add `sector_id` FK to `ai_briefing_drafts`, `sector_storylines.enabled` setting |
 | `lib/ai/sector-storyline.ts` | Context bundle assembler + adapter call |
-| `app/terminal/sectors/storylines/page.tsx` | Staff UI to request and review sector storylines |
-| `app/terminal/sectors/storylines/actions.ts` | Server actions |
+| `app/admin/vault/storylines/page.tsx` | Staff UI to request and review sector storylines ("Vault · Storylines") |
+| `app/admin/vault/storylines/actions.ts` | Server actions |
 | `supabase/tests/sector-storylines.test.ts` | Attack tests |
 
 #### Attack tests
