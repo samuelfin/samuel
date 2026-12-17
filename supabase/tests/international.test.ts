@@ -16,6 +16,56 @@ async function role<T>(name: "anon" | "sfi_collector" | "service_role", fn: () =
   try { return await fn(); } finally { await db.exec("reset role"); }
 }
 
+it("keeps undated value approvals private until staff verify them and rechecks display rights", async () => {
+  const series = "wb-nga-inflation";
+  const licence = (await db.query<{id:string}>(`
+    insert into public.data_licences(provider_id,product,contract_ref,status,allows_collection,allows_display)
+    values('world_bank','test','test','active',true,true) returning id`)).rows[0].id;
+  await db.query("update public.datasets set licence_id=$1,is_active=true where id='world_bank.nga_inflation'",[licence]);
+  const stage = async (value:string) => {
+    await role("sfi_collector",()=>db.query("select public.stage_international($1,$2,$3,'manual')",
+      [series,licence,JSON.stringify([{period:"1998",value}])]));
+    return (await db.query<{id:string}>("select id from international_queue where series_id=$1 and period_end='1998-12-31'",[series])).rows[0].id;
+  };
+  const approve = (id:string, actor=analyst, reason="checked source") =>
+    db.query("select public.approve_international_value($1,$2,$3)",[actor,id,reason]);
+  const read = async () => (await db.query<{id:string}>("select * from public.undated_international_history($1)",[series])).rows;
+  const first = await stage("1");
+  const desk = () => db.query("select can_review_value,value_reason from international_review_desk where id=$1",[first]);
+  await expectSqlError(role("anon",desk));
+  expect((await role("service_role",desk)).rows[0]).toMatchObject({can_review_value:true});
+  await expectSqlError(role("sfi_collector",()=>approve(first)));
+  await expectSqlError(asUser(db,reader,()=>approve(first)));
+  await expectSqlError(role("service_role",()=>approve(first,reader)));
+  await expectSqlError(approve(first,analyst,"  "));
+  await expectSqlError(role("anon",()=>db.query("select * from international_value_reviews")));
+  expect(await role("anon",read)).toEqual([]);
+  await role("service_role",()=>approve(first));
+  expect((await role("service_role",desk)).rows[0]).toMatchObject({can_review_value:false,value_reason:"checked source"});
+  await expectSqlError(approve(first));
+  const visible = await role("anon",read);
+  expect(visible).toMatchObject([{value:"1",series_id:series,reviewed_at:expect.anything()}]);
+  expect(visible[0]).not.toHaveProperty("reason");
+  expect(visible[0]).not.toHaveProperty("reviewer");
+  expect((await db.query("select published_at from source_records where id=$1",[visible[0].id])).rows).toEqual([{published_at:null}]);
+  await db.query("update data_licences set allows_display=false where id=$1",[licence]);
+  expect(await role("anon",read)).toEqual([]);
+  await db.query("update data_licences set allows_display=true where id=$1",[licence]);
+  const next = await stage("2");
+  expect(await role("anon",read)).toEqual([]);
+  await expectSqlError(approve(first));
+  await approve(next);
+  await db.query("select review_international($1,$2,'reject',null,'withdraw value')",[analyst,next]);
+  expect(await role("anon",read)).toEqual([]);
+  const last = await stage("3");
+  await approve(last);
+  await expectSqlError(db.query("select review_international($1,$2,'approve',null,'no date')",[analyst,last]));
+  await db.query("select review_international($1,$2,'approve','1999-01-01','verified release')",[analyst,last]);
+  expect(await role("anon",read)).toEqual([]);
+  expect((await db.query<{n:number}>("select count(*)::int n from international_value_reviews where candidate_id=$1",[last])).rows[0].n).toBe(1);
+  await expectSqlError(approve(await stage("4")));
+});
+
 for (const [provider, series, period] of [
   ["world_bank", "wb-nga-gdp-usd", "2001"],
   ["eia", "eia-us-crude-production", "2001-02"],
@@ -48,13 +98,17 @@ for (const [provider, series, period] of [
     expect(await stage("1.00")).toBe(0);
     expect(await role("anon",read)).toEqual([]);
     const first = (await role("service_role",queue)).rows[0].id;
+    const valueOnly = () => role("service_role",()=>db.query("select approve_international_value($1,$2,'checked')",[analyst,first]));
+    if (!series.startsWith("eia-nga-")) await expectSqlError(valueOnly());
     await expectSqlError(role("sfi_collector", () => review(first)));
     await expectSqlError(role("anon",queue));
     await expectSqlError(asUser(db,reader,()=>review(first)));
     await expectSqlError(role("service_role",()=>review(first,reader)));
     await db.query("update public.data_licences set allows_display=false where id=$1",[licence]);
+    await expectSqlError(valueOnly());
     await expectSqlError(role("service_role",()=>review(first)));
     await db.query("update public.data_licences set allows_display=true where id=$1",[licence]);
+    if (series.startsWith("eia-nga-")) await valueOnly();
     await role("service_role",()=>review(first));
     await expectSqlError(review(first));
     expect(await role("anon",read)).toEqual([{value:"1"}]);

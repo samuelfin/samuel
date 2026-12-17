@@ -5,7 +5,7 @@ export interface PublicCompany { id: string; name: string; slug: string; sector:
 export interface PublicAnnouncement { id: string; headline: string; summary: string | null; sourceUri: string; announcedAt: string; companyName: string | null; status: string; correctionReason: string | null; withdrawalReason: string | null; }
 export interface PublicEditorial { id: string; slug: string; title: string; standfirst: string | null; bodyText: string | null; kind: string; status: string; correctionReason: string | null; withdrawalReason: string | null; publishedAt: string | null; aiAssisted: boolean; }
 export interface PublicCitation { id: string; claim: string; sourcePage: number | null; sourceTitle: string; sourceUri: string; }
-export interface PublicIndicator { id: string; seriesId: string; name: string; providerId: string; value: string; unit: string; magnitude: string; periodStart: string; periodEnd: string; publishedAt: string; retrievedAt: string; sourcePage: number | null; sourceTitle: string; sourceUri: string; correctionReason: string | null; }
+export interface PublicIndicator { id: string; seriesId: string; name: string; providerId: string; value: string; unit: string; magnitude: string; periodStart: string; periodEnd: string; publishedAt: string | null; reviewedAt?: string; retrievedAt: string; sourcePage: number | null; sourceTitle: string; sourceUri: string; correctionReason: string | null; }
 
 function fail(label: string, error: { message: string } | null): never { throw new Error(`Could not load public ${label}: ${error?.message ?? "unknown error"}`); }
 
@@ -104,7 +104,22 @@ export async function listPublicIndicatorHistory(seriesId: string, limit = 60): 
     .order("version", { ascending: false, nullsFirst: false })
     .limit(limit * 3);
   if (error) fail("economic indicator history", error);
-  const periods = new Map<string, (typeof data)[number]>();
+  const periods = new Map<string, (typeof data)[number] & { reviewed_at?: string }>();
   for (const row of data) if (!periods.has(row.period_end)) periods.set(row.period_end, row);
-  return [...periods.values()].sort((a, b) => a.period_end.localeCompare(b.period_end)).slice(-limit).map((row) => ({ id: row.id, seriesId: row.series_id, name: row.series_name, providerId: row.provider_id, value: row.value, unit: row.unit, magnitude: row.magnitude, periodStart: row.period_start, periodEnd: row.period_end, publishedAt: row.published_at, retrievedAt: row.retrieved_at, sourcePage: row.source_page, sourceTitle: row.source_title, sourceUri: row.source_uri, correctionReason: row.correction_reason }));
+  if (["wb-nga-inflation", "eia-nga-production", "eia-nga-consumption"].includes(seriesId)) {
+    const pending = await db.rpc("undated_international_history", { p_series: seriesId }).limit(limit);
+    if (pending.error) fail("international value reviews", pending.error);
+    for (const row of pending.data ?? []) {
+      if (!periods.has(row.period_end)) periods.set(row.period_end, {
+        ...row, source_title: row.series_name, published_at: null, correction_reason: null,
+      });
+    }
+  }
+  return [...periods.values()].sort((a, b) => a.period_end.localeCompare(b.period_end)).slice(-limit).map((row) => ({
+    id: row.id, seriesId: row.series_id, name: row.series_name, providerId: row.provider_id,
+    value: row.value, unit: row.unit, magnitude: row.magnitude, periodStart: row.period_start,
+    periodEnd: row.period_end, publishedAt: row.published_at, reviewedAt: row.reviewed_at,
+    retrievedAt: row.retrieved_at, sourcePage: row.source_page, sourceTitle: row.source_title,
+    sourceUri: row.source_uri, correctionReason: row.correction_reason,
+  }));
 }

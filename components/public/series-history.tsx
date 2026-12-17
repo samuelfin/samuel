@@ -50,6 +50,10 @@ export function SeriesHistory({ points, annual, series }: {
       <strong>{format(current.amount)}</strong> {unit}
       <span>{current.label}</span>
     </div>
+    {!current.publishedAt && <p className="economy-pending" role="status">
+      Period ending {current.periodEnd} · Publication date pending verification
+      {current.reviewedAt && <> · Value reviewed {date.format(new Date(current.reviewedAt))}</>}
+    </p>}
     <div className={styles.axis}>{axis}</div>
     {rows.length < 2 ? <p>More approved periods are needed for a chart.</p> :
     <svg className={styles.plot} viewBox="0 0 536 206" role="group" aria-label={title + " history. Select a point to inspect its value."}
@@ -79,9 +83,10 @@ export function SeriesHistory({ points, annual, series }: {
     <details className={styles.data}>
       <summary>Reported figures · {rows.length} periods</summary>
       <table><thead><tr><th>Period</th><th>{population ? "People" : percent ? "%" : energy ? "Thousand bbl/day" : "Current US$"}</th><th>{energy ? "EIA edition" : "WDI release"}</th></tr></thead>
-        <tbody>{[...rows].reverse().map(p => <tr key={p.periodEnd}><td>{p.label}</td>
+        <tbody>{[...rows].reverse().map(p => <tr key={p.periodEnd}><td>{p.publishedAt ? p.label : <>Period ending {p.periodEnd}</>}</td>
           <td>{p.value.replace(/^\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g,","))}</td>
-          <td>{!series && p.publishedAt.slice(0,10) === "2026-12-15" && !p.correctionReason ? "Pending verification" : date.format(new Date(p.publishedAt))}</td>
+          <td>{!p.publishedAt || (!series && p.publishedAt.slice(0,10) === "2026-12-15" && !p.correctionReason)
+            ? "Publication date pending verification" : date.format(new Date(p.publishedAt))}</td>
         </tr>)}</tbody></table>
     </details>
     <footer className={styles.credit}>
