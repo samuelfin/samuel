@@ -1,6 +1,6 @@
 # Samuel Vault — Sector Data Bank Plan
 
-> **Status:** plan only, not approved to build.
+> **Status:** approved to build (2026-12-18). Stages A–C built; Stage D in progress; Stage E not started.
 > **Branch:** `feat/sector-databank` (from main).
 > **Date:** 2026-12-17.
 
