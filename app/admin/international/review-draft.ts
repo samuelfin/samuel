@@ -43,7 +43,7 @@ type Candidate = {
 };
 
 export function reviewDraft(row: Candidate): string {
-  if (!row.can_review_value || row.value_reviewed_at) return "";
+  if (!row.can_review_value && !row.value_reviewed_at) return "";
   const time = Date.parse(row.retrieved_at);
   if (!Number.isFinite(time)) return "";
   const key = createHash("sha256").update([
@@ -53,10 +53,12 @@ export function reviewDraft(row: Candidate): string {
 
   const year = row.period_start.slice(0, 4);
   if (row.series_id === "wb-nga-inflation") {
+    if (row.value_reviewed_at) return "";
     return `Nigeria inflation, ${year}, ${row.reported}%. Exact match in the World Bank WDI edition of 8 October 2026 (FP.CPI.TOTL.ZG). Individual release date pending verification. https://datatopics.worldbank.org/world-development-indicators/wdi-archives.html`;
   }
+  if (!["eia-nga-production", "eia-nga-consumption"].includes(row.series_id)) return "";
   const monthly = row.series_id === "eia-nga-production";
   const period = monthly ? row.period_start.slice(0, 7) : year;
   const series = monthly ? "crude production (INTL.57-1-NGA-TBPD.M)" : "petroleum consumption (INTL.5-2-NGA-TBPD.A)";
-  return `Nigeria ${series}, ${period}, ${row.reported} thousand barrels/day. Matches EIA's ${monthly ? "monthly" : "annual"} petroleum file revised 3 December 2026 to 10 decimal places. Individual release date pending verification. https://www.eia.gov/international/data/csv/metadata.json`;
+  return `Nigeria ${series}, ${period}, ${row.reported} thousand barrels/day. EIA International confirmed 3 December 2026 as the last revision date for this observation by email on 18 December 2026 UTC. https://www.eia.gov/international/data/csv/metadata.json`;
 }

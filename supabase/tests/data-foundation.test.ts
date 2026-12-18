@@ -93,6 +93,7 @@ describe("migrations", () => {
       "202612160003_ai_evidence_dedup.sql",
       "202612170001_sso_domain_mapping.sql",
       "202612170002_international_value_reviews.sql",
+      "202612180001_nigeria_consumption_corrections.sql",
     ]);
   });
 });

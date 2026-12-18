@@ -117,6 +117,19 @@ for (const [provider, series, period] of [
       const citation = await role("anon",()=>db.query<{source_uri:string}>("select source_uri from reader_economic_observations where series_id=$1",[series]));
       expect(citation.rows[0].source_uri).toContain("eia.gov/opendata/browser/international?countryRegionId=NGA&productId=" +
         (series === "eia-nga-production" ? "57&activityId=1&unit=TBPD&frequency=monthly" : "5&activityId=2&unit=TBPD&frequency=annual"));
+      if (series === "eia-nga-consumption") {
+        const fix = (await db.query<{id:string}>(`
+          insert into public.international_corrections(original_id,release_date,note,evidence)
+          select observation_id,'2002-03-01','Confirmed revision','https://www.eia.gov/test'
+          from public.international_reviews where candidate_id=$1 returning id`,[first])).rows[0].id;
+        const apply = (actor:string, target=series) => role("service_role",()=>db.query(
+          "select public.approve_international_corrections($1,$2,$3)",[actor,target,[fix]]));
+        await expectSqlError(apply(reader));
+        await expectSqlError(apply(analyst,"eia-nga-production"));
+        await apply(analyst);
+        await expectSqlError(apply(analyst));
+        expect((await role("anon",read))).toEqual([{value:"1"}]);
+      }
       await db.query("update public.data_licences set status='terminated' where id=$1",[licence]);
       expect(await role("anon",read)).toEqual([]);
       await expectSqlError(stage("5"));
