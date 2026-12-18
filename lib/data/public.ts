@@ -106,7 +106,7 @@ export async function listPublicIndicatorHistory(seriesId: string, limit = 60): 
   if (error) fail("economic indicator history", error);
   const periods = new Map<string, (typeof data)[number] & { reviewed_at?: string }>();
   for (const row of data) if (!periods.has(row.period_end)) periods.set(row.period_end, row);
-  if (["wb-nga-inflation", "eia-nga-production", "eia-nga-consumption"].includes(seriesId)) {
+  if (["fred-us-fedfunds", "wb-nga-inflation", "eia-nga-production", "eia-nga-consumption"].includes(seriesId)) {
     const pending = await db.rpc("undated_international_history", { p_series: seriesId }).limit(limit);
     if (pending.error) fail("international value reviews", pending.error);
     for (const row of pending.data ?? []) {

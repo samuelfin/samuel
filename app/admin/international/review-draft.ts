@@ -32,6 +32,22 @@ const verified = new Set([
   "fa0bb901beaa77f6967d00e544ff14b5a04337135816fab32ceb626fd089324f",
 ]);
 
+// Exact FEDFUNDS rows compared with the live FRED API on 18 December 2026.
+const fredVerified = new Set([
+  "b66410e43fde9972ad4b345d818085fb08ebd1bffc953060149018ff747fde00",
+  "82c559d3bce764944bbc24f77149d81abb6389c404545755622a3afac6ea9a14",
+  "41691889203b646e27e58bd067ccdc365fec561784709f9b7339e6d0312f5af5",
+  "fa43f30b990f5e7b61192fc921155cc371010388df58e9a538d875a61c033165",
+  "9e23344b13e095958a88367da39983e0c7418ca187b830f176e9131322e1cdb5",
+  "232b54d8589be285f6ecd0c5e21152dcdc8d98e7a56f52fe03bc44bc315ede59",
+  "950fd1ab4a4623adc88a8956a877bd6308af10807e9d4c56815e774aa0503a18",
+  "d9d43fd5eb6508ccf1fe26740c0e6c226d34117352bef0a858061835bb6ec04b",
+  "8eff591dc46fa0532327f6d4fe7422c693da9b14914a6889303c91b13f69e4cd",
+  "928f37ed6d235a485474ea94e0fc119c88fdf0b86d1ee062423531766358f3be",
+  "02ea55cef1d878ed3a8a2a4e32ac753b7c3dd52c3d1c29b92ab480088ddc03b4",
+  "81e4ab37de4cea87903beaacdd796a4ed57fe67fdb564884d53f6a37e32fb87f",
+]);
+
 type Candidate = {
   series_id: string;
   period_start: string;
@@ -49,6 +65,10 @@ export function reviewDraft(row: Candidate): string {
   const key = createHash("sha256").update([
     row.series_id, row.period_start, row.reported, new Date(time).toISOString(), row.source_uri,
   ].join("|")).digest("hex");
+  if (row.series_id === "fred-us-fedfunds") {
+    if (!row.can_review_value || row.value_reviewed_at || !fredVerified.has(key)) return "";
+    return `US effective federal funds rate (FEDFUNDS), ${row.period_start.slice(0, 7)}, ${row.reported}%. Monthly average, not seasonally adjusted. Matched the FRED API on 18 December 2026. Source publication date pending verification. ${row.source_uri}`;
+  }
   if (!verified.has(key)) return "";
 
   const year = row.period_start.slice(0, 4);

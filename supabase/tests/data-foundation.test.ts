@@ -95,6 +95,7 @@ describe("migrations", () => {
       "202612170002_international_value_reviews.sql",
       "202612180001_nigeria_consumption_corrections.sql",
       "202612180002_fred_fedfunds.sql",
+      "202612180003_fred_value_reviews.sql",
     ]);
   });
 });
