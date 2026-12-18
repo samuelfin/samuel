@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 from .http import fetch
 from .writer import CollectorWriter
 
-SERIES = {"world_bank": "wb-nga-gdp-usd", "eia": "eia-us-crude-production"}
+SERIES = {"fred": "fred-us-fedfunds", "world_bank": "wb-nga-gdp-usd", "eia": "eia-us-crude-production"}
 WDI = {
     "wb-nga-gdp-usd": ("NY.GDP.MKTP.CD", "current US$"),
     "wb-nga-growth": ("NY.GDP.MKTP.KD.ZG", "%"),
@@ -102,6 +102,32 @@ def parse(provider: str, body: bytes, series: str = "wb-nga-gdp-usd") -> list[di
     return sorted(results, key=lambda item: item["period"], reverse=True)[:12]
 
 
+def parse_fedfunds(body: bytes) -> list[dict[str, str]]:
+    """Monthly FEDFUNDS levels. Observation dates identify months, not releases."""
+    payload = json.loads(body)
+    rows = payload["observations"]
+    if (payload.get("error_code") or payload["units"] != "lin" or payload["output_type"] != 1
+            or payload["sort_order"] != "desc" or payload["offset"] != 0
+            or len(rows) != 12 or payload["count"] < len(rows)):
+        raise ValueError("Incomplete or transformed FEDFUNDS response")
+    result = []
+    previous = date.today().replace(day=1)
+    for row in rows:
+        start = date.fromisoformat(row["date"])
+        if start.day != 1 or start >= previous or start.isoformat() != row["date"]:
+            raise ValueError("Invalid or repeated FEDFUNDS period")
+        previous = start
+        value = row["value"]
+        if value == ".":
+            continue
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,2}([.][0-9]{1,8})?", value):
+            raise ValueError("Invalid FEDFUNDS level")
+        result.append({"period": start.isoformat()[:7], "value": value})
+    if not result:
+        raise ValueError("No usable FEDFUNDS observations")
+    return result
+
+
 def collect_series(provider: str, trigger: str) -> dict:
     series = SERIES[provider]
     if os.getenv(f"SFI_{provider.upper()}_ENABLED") != "1":
@@ -120,6 +146,20 @@ def collect_series(provider: str, trigger: str) -> dict:
             raise RuntimeError(f"World Bank series failures {failed}")
         return {"series": results, "inserted": sum(item["inserted"] for item in results),
                 "received": sum(item["received"] for item in results)}
+    if provider == "fred":
+        licence = writer.series_licence(series)
+        key = os.getenv("FRED_API_KEY", "").strip()
+        if not re.fullmatch("[a-z0-9]{32}", key):
+            raise RuntimeError("Missing or invalid FRED credential")
+        params = {"series_id": "FEDFUNDS", "file_type": "json", "sort_order": "desc",
+                  "limit": "12", "units": "lin", "output_type": "1", "api_key": key}
+        try:
+            response = fetch("https://api.stlouisfed.org/fred/series/observations?" + urlencode(params),
+                             frozenset({"api.stlouisfed.org"}), max_bytes=65536, redirects=0)
+            rows = parse_fedfunds(response.body)
+        except Exception:
+            raise RuntimeError("FRED observation request or validation failed") from None
+        return writer.stage_series(series, licence, rows, trigger)
     key = os.getenv("EIA_API_KEY", "").strip()
     if not key:
         raise RuntimeError("Missing EIA key")
