@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { safeCitationUrl } from "@/lib/ai/policy";
 
 export interface PublicSector {
   id: string;
@@ -28,6 +29,23 @@ export interface SectorSeries {
   unit: string;
   frequency: string;
   providerName: string;
+}
+
+export interface StorylineCitation {
+  title: string;
+  sourceUri: string | null;
+  page: number | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  retrievedAt: string;
+}
+
+export interface PublicStoryline {
+  id: string;
+  title: string;
+  body: string;
+  approvedAt: string;
+  citations: StorylineCitation[];
 }
 
 function fail(label: string, error: { message: string } | null): never {
@@ -132,4 +150,33 @@ export async function getPublicSector(sectorId: string): Promise<SectorDetail | 
   }
 
   return { id: sector.id, name: sector.name, documents, series };
+}
+
+/**
+ * Approved AI storylines for a sector. Empty unless both
+ * sector_storylines.enabled and isa.adviser_registration_resolved are on.
+ */
+export async function listPublicStorylines(sectorId: string): Promise<PublicStoryline[]> {
+  const db = await createClient();
+  const { data, error } = await db.rpc("public_sector_storylines", { p_sector: sectorId });
+  if (error) fail("sector storylines", error);
+  type Row = {
+    id: string; title: string; body: string; approved_at: string;
+    citations: { title: string; source_uri: string | null; page: number | null;
+      period_start: string | null; period_end: string | null; retrieved_at: string }[];
+  };
+  return ((data ?? []) as Row[]).map((row) => ({
+    id: row.id,
+    title: row.title,
+    body: row.body,
+    approvedAt: row.approved_at,
+    citations: (row.citations ?? []).map((c) => ({
+      title: c.title,
+      sourceUri: safeCitationUrl(c.source_uri),
+      page: c.page,
+      periodStart: c.period_start,
+      periodEnd: c.period_end,
+      retrievedAt: c.retrieved_at,
+    })),
+  }));
 }

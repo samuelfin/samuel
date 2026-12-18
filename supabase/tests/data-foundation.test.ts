@@ -93,6 +93,7 @@ describe("migrations", () => {
       "202612160003_ai_evidence_dedup.sql",
       "202612170002_international_value_reviews.sql",
       "202612170003_sector_taxonomy_and_tags.sql",
+      "202612180001_sector_storylines.sql",
     ]);
   });
 });

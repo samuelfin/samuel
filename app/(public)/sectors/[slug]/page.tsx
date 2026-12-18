@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getPublicSector } from "@/lib/data/sectors";
+import { getPublicSector, listPublicStorylines } from "@/lib/data/sectors";
+import { storylineParagraphs } from "@/lib/ai/storyline";
 import { VAULT_NAME } from "@/lib/brand";
 
 export default async function SectorDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const sector = await getPublicSector(slug);
   if (!sector) notFound();
+  const storylines = await listPublicStorylines(sector.id);
   return (
     <article className="section-page">
       <header className="section-hero">
@@ -50,6 +52,34 @@ export default async function SectorDetailPage({ params }: { params: Promise<{ s
           </ul>
         )}
       </section>
+
+      {storylines.length > 0 ? (
+        <section className="section-card section-wide" aria-labelledby="storylines-heading">
+          <h2 id="storylines-heading">Storylines</h2>
+          <p className="text-muted">
+            AI-generated text drafted only from approved, licensed data and approved by an SFI editor.
+            It explains reported figures; it is not investment advice.
+          </p>
+          {storylines.map((story) => (
+            <article key={story.id}>
+              <h3>{story.title}</h3>
+              <p className="section-eyebrow">AI-GENERATED · APPROVED {story.approvedAt.slice(0, 10)}</p>
+              {storylineParagraphs(story.body).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+              <h4>Sources</h4>
+              <ol>
+                {story.citations.map((c, index) => (
+                  <li key={index}>
+                    {c.sourceUri ? <a href={c.sourceUri} target="_blank" rel="noreferrer">{c.title}</a> : c.title}
+                    {c.page ? ` · page ${c.page}` : ""}
+                    {c.periodStart && c.periodEnd ? ` · ${c.periodStart} to ${c.periodEnd}` : ""}
+                    {` · retrieved ${c.retrievedAt.slice(0, 10)}`}
+                  </li>
+                ))}
+              </ol>
+            </article>
+          ))}
+        </section>
+      ) : null}
 
       <p><Link href="/sectors">← Back to all sectors</Link></p>
     </article>

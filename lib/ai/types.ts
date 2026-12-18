@@ -3,8 +3,10 @@ export type AiRunOutcome = "answered" | "abstained" | "provider_unavailable" | "
 export type AiUncertainty = "low" | "medium" | "high" | "insufficient_evidence";
 
 export interface AiEvidence {
-  evidence_type: "financial_statement" | "announcement" | "document" | "event";
+  evidence_type: "financial_statement" | "announcement" | "document" | "event" | "economic_observation";
   evidence_id: string;
+  /** Set only for economic_observation evidence. */
+  observation_id?: number | null;
   source_record_id: string;
   document_id: string | null;
   page: number | null;
@@ -23,6 +25,7 @@ export interface AiEvidence {
 export interface AiCitation {
   evidenceType: AiEvidence["evidence_type"];
   evidenceId: string;
+  observationId: number | null;
   sourceRecordId: string;
   documentId: string | null;
   page: number | null;

@@ -4,8 +4,9 @@ import { checkEntitlement } from "@/lib/entitlements/check";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getAiModelAdapter } from "./adapter";
-import { classifyQuestion, isUnsupportedAdvice, normalizeQuestion, retrievalTerms, safeCitationUrl } from "./policy";
-import type { AiAnswer, AiCitation, AiEvidence, AiRunOutcome, AiUncertainty } from "./types";
+import { asCitation, citationRow, composeCitedAnswer } from "./citations";
+import { classifyQuestion, isUnsupportedAdvice, normalizeQuestion, retrievalTerms } from "./policy";
+import type { AiAnswer, AiEvidence, AiRunOutcome, AiUncertainty } from "./types";
 
 const PROMPT_VERSION = "sfi-explain-only-v1";
 const SYSTEM_INSTRUCTION = [
@@ -21,25 +22,6 @@ const MESSAGES: Record<AiRunOutcome, string> = {
   provider_unavailable: "Eligible evidence was checked, but the AI provider is not configured. No question or source content was sent to an external model.",
   blocked: "This assistant is limited to sourced explanations. It cannot provide investment recommendations, price targets or predictions.",
 };
-
-function asCitation(row: AiEvidence): AiCitation {
-  return {
-    evidenceType: row.evidence_type,
-    evidenceId: row.evidence_id,
-    sourceRecordId: row.source_record_id,
-    documentId: row.document_id,
-    page: row.page,
-    title: row.title,
-    sourceUri: safeCitationUrl(row.source_uri),
-    periodStart: row.period_start,
-    periodEnd: row.period_end,
-    retrievedAt: row.retrieved_at,
-    licenceId: row.licence_id,
-    licenceStatus: row.licence_status,
-    licenceAllowsAiProcessing: row.licence_allows_ai_processing,
-    verifiedAt: row.verified_at,
-  };
-}
 
 export async function askAiAssistant(rawQuestion: unknown): Promise<AiAnswer> {
   const user = await requireUser();
@@ -74,19 +56,8 @@ export async function askAiAssistant(rawQuestion: unknown): Promise<AiAnswer> {
       uncertainty = result.uncertainty;
       providerId = adapter.providerId;
       modelVersion = adapter.modelVersion;
-      const evidenceIndex = new Map(evidence.map((item, index) => [item.evidence_id, index + 1]));
-      const claims = result.claims.slice(0, 20);
-      const validClaims = claims.length > 0 && claims.every((claim) =>
-        typeof claim.text === "string" && claim.text.trim().length > 0 && claim.text.length <= 1500
-        && Array.isArray(claim.evidenceIds) && claim.evidenceIds.length > 0
-        && claim.evidenceIds.every((id) => evidenceIndex.has(id))
-        && !isUnsupportedAdvice(claim.text),
-      );
-      answer = validClaims ? claims.map((claim) => {
-        const references = [...new Set(claim.evidenceIds)].map((id) => `[${evidenceIndex.get(id)}]`).join("");
-        return `${claim.text.trim()} ${references}`;
-      }).join("\n\n").slice(0, 8000) : null;
-      if (!answer || evidence.length === 0) {
+      answer = composeCitedAnswer(result.claims, evidence);
+      if (!answer) {
         answer = null;
         providerId = null;
         modelVersion = null;
@@ -115,23 +86,7 @@ export async function askAiAssistant(rawQuestion: unknown): Promise<AiAnswer> {
 
   const citations = evidence.map(asCitation);
   if (evidence.length > 0) {
-    const { error: citationError } = await auditDb.from("ai_citations").insert(evidence.map((item) => ({
-      run_id: run.id,
-      evidence_type: item.evidence_type,
-      evidence_id: item.evidence_id,
-      source_record_id: item.source_record_id,
-      document_id: item.document_id,
-      page: item.page,
-      period_start: item.period_start,
-      period_end: item.period_end,
-      source_title: item.title,
-      source_uri: item.source_uri,
-      retrieved_at: item.retrieved_at,
-      licence_id: item.licence_id,
-      licence_status: item.licence_status,
-      licence_allows_ai_processing: item.licence_allows_ai_processing,
-      verified_at: item.verified_at,
-    })));
+    const { error: citationError } = await auditDb.from("ai_citations").insert(evidence.map((item) => citationRow(run.id, item)));
     if (citationError) throw new Error("Could not record evidence references for this request.");
   }
 

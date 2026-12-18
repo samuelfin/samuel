@@ -25,6 +25,7 @@ export default async function VaultLandingPage() {
         <div className="admin-nav-label">{VAULT_NAME.toUpperCase()}</div>
         <Link className="admin-nav active" href="/admin/vault"><i>◈</i> {VAULT_NAME}</Link>
         <Link className="admin-nav" href="/admin/vault/sector-review"><i>▤</i> Sector tag review</Link>
+        <Link className="admin-nav" href="/admin/vault/storylines"><i>✎</i> Storylines</Link>
         <div className="admin-nav-label">RESEARCH DESK</div>
         <Link className="admin-nav" href="/admin/documents"><i>▤</i> Document review</Link>
         <Link className="admin-nav" href="/admin/announcements"><i>◈</i> Announcements</Link>

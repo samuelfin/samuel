@@ -12,6 +12,7 @@ interface BriefingDraft {
   title: string;
   body: string;
   status: string;
+  sector_id: string | null;
   created_at: string;
 }
 
@@ -28,7 +29,7 @@ export default async function AiBriefingReviewPage() {
   await requireStaffRole(["editor", "publisher"]);
   const db = await createClient();
   const { data, error } = await db.from("ai_briefing_drafts")
-    .select("id,run_id,title,body,status,created_at")
+    .select("id,run_id,title,body,status,sector_id,created_at")
     .eq("status", "pending_review").order("created_at", { ascending: true }).limit(100);
   if (error) throw new Error("Could not load AI briefing drafts.");
   const drafts = (data ?? []) as BriefingDraft[];
@@ -46,7 +47,7 @@ export default async function AiBriefingReviewPage() {
     <Panel title="Pending human review">
       {drafts.length === 0 ? <Notice tone="info">No AI briefing drafts are waiting for review.</Notice> : <div className="ai-draft-list">
         {drafts.map((draft) => <article className="ai-draft" key={draft.id}>
-          <h3>{draft.title}</h3><p className="muted">Drafted {new Date(draft.created_at).toLocaleString()} · AI-generated</p>
+          <h3>{draft.title}</h3><p className="muted">Drafted {new Date(draft.created_at).toLocaleString()} · AI-generated{draft.sector_id ? ` · Sector storyline: ${draft.sector_id.replace(/_/g, " ")}` : ""}</p>
           <div className="ai-draft-body">{draft.body}</div>
           <h4>Supporting evidence</h4>
           <ul>{(citationsByRun.get(draft.run_id) ?? []).map((citation, index) => <li key={`${draft.run_id}-${index}`}>

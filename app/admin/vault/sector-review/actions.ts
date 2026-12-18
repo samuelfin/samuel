@@ -1,7 +1,7 @@
 "use server";
 
 import { requireStaffRole } from "@/lib/auth/staff";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 
 export async function reviewSectorTag(formData: FormData) {
@@ -17,8 +17,11 @@ export async function reviewSectorTag(formData: FormData) {
     throw new Error("Decision must be approved, rejected, or withdrawn");
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("review_sector_tag", {
+  // review_sector_tag trusts p_actor, so only the service role may call it,
+  // and only after requireStaffRole has verified the actor above.
+  const admin = createAdminClient();
+  if (!admin) throw new Error("Review storage is not configured.");
+  const { error } = await admin.rpc("review_sector_tag", {
     p_tag_id: tagId,
     p_actor: staff.userId,
     p_decision: decision,
