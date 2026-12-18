@@ -67,6 +67,7 @@ it("keeps undated value approvals private until staff verify them and rechecks d
 });
 
 for (const [provider, series, period] of [
+  ["fred", "fred-us-fedfunds", "2001-02"],
   ["world_bank", "wb-nga-gdp-usd", "2001"],
   ["eia", "eia-us-crude-production", "2001-02"],
   ["eia", "eia-nga-production", "2001-02"],
@@ -133,6 +134,16 @@ for (const [provider, series, period] of [
       await db.query("update public.data_licences set status='terminated' where id=$1",[licence]);
       expect(await role("anon",read)).toEqual([]);
       await expectSqlError(stage("5"));
+      return;
+    }
+    if (provider === "fred") {
+      const history = () => db.query("select source_uri,value from reader_economic_observations where series_id=$1",[series]);
+      expect((await role("anon", history)).rows).toEqual([{source_uri:"https://fred.stlouisfed.org/series/FEDFUNDS",value:"1"}]);
+      await expectSqlError(stage("100"));
+      await expectSqlError(stage("1",{period:"2001"}));
+      await db.query("update data_licences set status='terminated' where id=$1",[licence]);
+      expect((await role("anon",history)).rows).toEqual([]);
+      await expectSqlError(stage("2"));
       return;
     }
     const fix = (await db.query<{id:string}>(`

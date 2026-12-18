@@ -85,7 +85,7 @@ export async function listPublicIndicators(limit = 12, { includeInternational = 
   const latest: PublicIndicator[] = [];
   for (const row of data) {
     // Only the Economy page renders the required international source credits.
-    if (!includeInternational && (row.provider_id === "world_bank" || row.provider_id === "eia")) continue;
+    if (!includeInternational && (row.provider_id === "world_bank" || row.provider_id === "eia" || row.provider_id === "fred")) continue;
     if (seen.has(row.series_id)) continue;
     seen.add(row.series_id);
     latest.push({ id: row.id, seriesId: row.series_id, name: row.series_name, providerId: row.provider_id, value: row.value, unit: row.unit, magnitude: row.magnitude, periodStart: row.period_start, periodEnd: row.period_end, publishedAt: row.published_at, retrievedAt: row.retrieved_at, sourcePage: row.source_page, sourceTitle: row.source_title, sourceUri: row.source_uri, correctionReason: row.correction_reason });

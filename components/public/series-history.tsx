@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { PublicIndicator } from "@/lib/data/public";
-import type { NIGERIA_ENERGY, NIGERIA_WDI } from "@/lib/catalog/indicators";
+import type { FEDFUNDS, NIGERIA_ENERGY, NIGERIA_WDI } from "@/lib/catalog/indicators";
 import styles from "./series-history.module.css";
 
 const month = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
@@ -10,12 +10,13 @@ const price = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3, minimum
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export function SeriesHistory({ points, annual, series }: {
-  points: PublicIndicator[]; annual: boolean; series?: (typeof NIGERIA_WDI | typeof NIGERIA_ENERGY)[number];
+  points: PublicIndicator[]; annual: boolean; series?: (typeof NIGERIA_WDI | typeof NIGERIA_ENERGY)[number] | typeof FEDFUNDS;
 }) {
   const [selected, select] = useState<string | null>(null);
   const title = series?.name ?? (annual ? "Nigeria GDP" : "US crude oil production");
   const population = series?.unit === "count";
   const percent = series?.unit === "percent";
+  const fred = series?.source === "fred";
   const energy = series ? series.source === "eia" : !annual;
   const divisor = energy ? 1000 : population ? 1e6 : series ? 1 : 1e9;
   const rows = points.map(p => {
@@ -44,7 +45,7 @@ export function SeriesHistory({ points, annual, series }: {
   const format = (v: number) => percent ? price.format(v) + "%" :
     population || energy ? price.format(v) : "$" + v.toLocaleString("en-US",{ minimumFractionDigits:2, maximumFractionDigits:2 });
   return <article className={styles.card}>
-    <div className={styles.top}><span>{energy ? "US EIA" : "World Bank"} · Reported</span><span>{annual ? "Annual" : "Monthly"}</span></div>
+    <div className={styles.top}><span>{fred ? "FRED" : energy ? "US EIA" : "World Bank"} · Reported</span><span>{annual ? "Annual" : "Monthly"}</span></div>
     <h2>{title}</h2>
     <div className={styles.number} aria-live="polite">
       <strong>{format(current.amount)}</strong> {unit}
@@ -82,7 +83,7 @@ export function SeriesHistory({ points, annual, series }: {
     </svg>}
     <details className={styles.data}>
       <summary>Reported figures · {rows.length} periods</summary>
-      <table><thead><tr><th>Period</th><th>{population ? "People" : percent ? "%" : energy ? "Thousand bbl/day" : "Current US$"}</th><th>{energy ? "EIA edition" : "WDI release"}</th></tr></thead>
+      <table><thead><tr><th>Period</th><th>{population ? "People" : percent ? "%" : energy ? "Thousand bbl/day" : "Current US$"}</th><th>{fred ? "Source date" : energy ? "EIA edition" : "WDI release"}</th></tr></thead>
         <tbody>{[...rows].reverse().map(p => <tr key={p.periodEnd}><td>{p.publishedAt ? p.label : <>Period ending {p.periodEnd}</>}</td>
           <td>{p.value.replace(/^\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g,","))}</td>
           <td>{!p.publishedAt || (!series && p.publishedAt.slice(0,10) === "2026-12-15" && !p.correctionReason)
@@ -90,8 +91,8 @@ export function SeriesHistory({ points, annual, series }: {
         </tr>)}</tbody></table>
     </details>
     <footer className={styles.credit}>
-      <a href={current.sourceUri} target="_blank" rel="noreferrer">{energy ? "U.S. Energy Information Administration (EIA)" : "World Bank · World Development Indicators"} ↗</a>
-      {energy ? <p>{series?.definition ?? "US field production of crude oil. Monthly average daily rate."}</p> :
+      <a href={current.sourceUri} target="_blank" rel="noreferrer">{fred ? "Board of Governors of the Federal Reserve System (US) · FEDFUNDS via FRED" : energy ? "U.S. Energy Information Administration (EIA)" : "World Bank · World Development Indicators"} ↗</a>
+      {fred ? <p>{series.definition} Retrieved {date.format(new Date(current.retrievedAt))} from the Federal Reserve Bank of St. Louis.</p> : energy ? <p>{series?.definition ?? "US field production of crude oil. Monthly average daily rate."}</p> :
         <p>{series?.source === "world_bank" ? series.credit : "National statistical offices, central banks, OECD and World Bank"}. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. {series?.definition ?? "Current prices reflect exchange rate changes."}</p>}
     </footer>
   </article>;

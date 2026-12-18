@@ -33,6 +33,12 @@ export const NIGERIA_WDI = [
     source: "world_bank", frequency: "annual", definition: "GDP per person in current US dollars.", credit: "National statistical offices, central banks, OECD and World Bank" },
 ] as const;
 
+export const FEDFUNDS = {
+  id: "fred-us-fedfunds", name: "US effective federal funds rate", frequency: "monthly",
+  source: "fred", category: "Monetary", unit: "percent", magnitude: "units",
+  definition: "Monthly average of daily rates, expressed as a percentage and not seasonally adjusted.",
+} as const;
+
 export const NIGERIA_ENERGY = [
   { id: "eia-nga-production", name: "Nigeria crude oil production", frequency: "monthly",
     source: "eia", category: "Commodities", unit: "barrels_per_day", magnitude: "thousands",
@@ -43,6 +49,7 @@ export const NIGERIA_ENERGY = [
 ] as const;
 
 export const INDICATORS: readonly IndicatorDefinition[] = [
+  FEDFUNDS,
   ...NIGERIA_ENERGY,
   ...NIGERIA_WDI,
   {
