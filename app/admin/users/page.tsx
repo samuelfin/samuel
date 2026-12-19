@@ -2,6 +2,8 @@ import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { inviteUserAction, setPlatformAdminAction } from "@/app/admin/actions";
+import { AdminSidebar } from "@/components/admin/admin-sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 const statusMessages: Record<string, string> = {
   "invite-sent": "Invitation email sent.",
@@ -19,7 +21,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
 
   if (!admin) {
     return (
-      <main className="admin-shell"><aside className="admin-sidebar"><Link className="brand" href="/"><span className="brand-mark">S<span>•</span></span><span className="brand-copy"><strong>SAMUEL</strong><small>FINANCIAL INTELLIGENCE</small></span></Link><div className="admin-context">SFI PLATFORM <span>ADMIN</span></div><Link className="admin-nav" href="/admin">▦ &nbsp; Overview</Link><Link className="admin-nav active" href="/admin/users">♙ &nbsp; User access</Link><Link className="admin-nav" href="/admin/organisations">♧ &nbsp; Organisations</Link></aside><section className="admin-main"><header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>User access</strong></div><span className="admin-role-pill">PLATFORM ADMIN</span></header><div className="admin-content"><div className="admin-title-row"><div><div className="admin-eyebrow">IDENTITY · ACCESS CONTROL</div><h1>User access<span>.</span></h1><p>Invite colleagues and manage platform-level access.</p></div></div><div className="admin-setup-callout"><span className="admin-info">i</span><div><strong>Add the server-only Supabase secret to enable invitations.</strong><p>Set <code>SUPABASE_SECRET_KEY</code> in the local environment. It is used only by server actions and must never use a NEXT_PUBLIC_ prefix.</p></div></div><Link className="admin-back-link" href="/admin">← Back to administration</Link></div></section></main>
+      <main className="admin-shell"><AdminSidebar /><section className="admin-main"><header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>User access</strong></div><span className="admin-role-pill">PLATFORM ADMIN</span><ThemeToggle /></header><div className="admin-content"><div className="admin-title-row"><div><div className="admin-eyebrow">IDENTITY · ACCESS CONTROL</div><h1>User access<span>.</span></h1><p>Invite colleagues and manage platform-level access.</p></div></div><div className="admin-setup-callout"><span className="admin-info">i</span><div><strong>Add the server-only Supabase secret to enable invitations.</strong><p>Set <code>SUPABASE_SECRET_KEY</code> in the local environment. It is used only by server actions and must never use a NEXT_PUBLIC_ prefix.</p></div></div><Link className="admin-back-link" href="/admin">← Back to administration</Link></div></section></main>
     );
   }
 
@@ -35,9 +37,9 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
 
   return (
     <main className="admin-shell">
-      <aside className="admin-sidebar"><Link className="brand" href="/"><span className="brand-mark">S<span>•</span></span><span className="brand-copy"><strong>SAMUEL</strong><small>FINANCIAL INTELLIGENCE</small></span></Link><div className="admin-context">SFI PLATFORM <span>ADMIN</span></div><div className="admin-nav-label">CONTROL ROOM</div><Link className="admin-nav" href="/admin">▦ &nbsp; Overview</Link><Link className="admin-nav active" href="/admin/users">♙ &nbsp; User access</Link><Link className="admin-nav" href="/admin/organisations">♧ &nbsp; Organisations</Link><div className="admin-sidebar-foot"><span className="secure-indicator" /> ADMIN SESSION ACTIVE<br /><small>Verified on the server for each action.</small></div></aside>
+      <AdminSidebar />
       <section className="admin-main">
-        <header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>User access</strong></div><div className="admin-user"><span>{actor.name}</span><span className="admin-role-pill">PLATFORM ADMIN</span></div></header>
+        <header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>User access</strong></div><div className="admin-user"><span>{actor.name}</span><span className="admin-role-pill">PLATFORM ADMIN</span></div><ThemeToggle /></header>
         <div className="admin-content">
           <div className="admin-title-row"><div><div className="admin-eyebrow">IDENTITY · ACCESS CONTROL</div><h1>User access<span>.</span></h1><p>Invite team members and manage platform-level administrator access.</p></div><span className="admin-count">{users.length} USERS SHOWN</span></div>
           {message && <div className={`admin-flash ${params.status?.includes("failed") || params.status === "last-admin" ? "error" : ""}`} role="status">{message}</div>}

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { createOrganisationAction, manageOrganisationMemberAction } from "./actions";
+import { AdminSidebar } from "@/components/admin/admin-sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 const roleOptions = ["owner", "admin", "analyst", "viewer"] as const;
 const messages: Record<string, { text: string; error?: boolean }> = {
@@ -30,7 +32,7 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
   const admin = createAdminClient();
 
   if (!admin) {
-    return <main className="admin-shell"><aside className="admin-sidebar"><Link className="brand" href="/"><span className="brand-mark">S<span>•</span></span><span className="brand-copy"><strong>SAMUEL</strong><small>FINANCIAL INTELLIGENCE</small></span></Link><div className="admin-context">SFI PLATFORM <span>ADMIN</span></div><Link className="admin-nav" href="/admin">▦ &nbsp; Overview</Link><Link className="admin-nav active" href="/admin/organisations">♙ &nbsp; Organisations</Link></aside><section className="admin-main"><header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>Organisations</strong></div></header><div className="admin-content"><div className="admin-title-row"><div><div className="admin-eyebrow">IDENTITY · TENANT ACCESS</div><h1>Organisations<span>.</span></h1></div></div><div className="admin-setup-callout"><span className="admin-info">i</span><div><strong>Server access is not configured.</strong><p>Set the server-only <code>SUPABASE_SECRET_KEY</code> to provision organisations and manage their rosters.</p></div></div></div></section></main>;
+    return <main className="admin-shell"><AdminSidebar /><section className="admin-main"><header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>Organisations</strong></div><ThemeToggle /></header><div className="admin-content"><div className="admin-title-row"><div><div className="admin-eyebrow">IDENTITY · TENANT ACCESS</div><h1>Organisations<span>.</span></h1></div></div><div className="admin-setup-callout"><span className="admin-info">i</span><div><strong>Server access is not configured.</strong><p>Set the server-only <code>SUPABASE_SECRET_KEY</code> to provision organisations and manage their rosters.</p></div></div></div></section></main>;
   }
 
   const [{ data: organisationData, error: organisationError }, { data: memberData, error: memberError }, { data: usersData, error: usersError }, { data: profileData }] = await Promise.all([
@@ -48,18 +50,9 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
 
   return (
     <main className="admin-shell">
-      <aside className="admin-sidebar">
-        <Link className="brand" href="/"><span className="brand-mark">S<span>•</span></span><span className="brand-copy"><strong>SAMUEL</strong><small>FINANCIAL INTELLIGENCE</small></span></Link>
-        <div className="admin-context">SFI PLATFORM <span>ADMIN</span></div>
-        <div className="admin-nav-label">CONTROL ROOM</div>
-        <Link className="admin-nav" href="/admin">▦ &nbsp; Overview</Link>
-        <Link className="admin-nav" href="/admin/users">♙ &nbsp; User access</Link>
-        <Link className="admin-nav active" href="/admin/organisations">♧ &nbsp; Organisations</Link>
-        <Link className="admin-nav" href="/admin/documents">▤ &nbsp; Document review</Link>
-        <div className="admin-sidebar-foot"><span className="secure-indicator" /> ADMIN SESSION ACTIVE<br /><small>Verified on the server for each action.</small></div>
-      </aside>
+      <AdminSidebar />
       <section className="admin-main">
-        <header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>Organisations</strong></div><div className="admin-user"><span>{actor.name}</span><span className="admin-role-pill">PLATFORM ADMIN</span></div></header>
+        <header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>Organisations</strong></div><div className="admin-user"><span>{actor.name}</span><span className="admin-role-pill">PLATFORM ADMIN</span></div><ThemeToggle /></header>
         <div className="admin-content">
           <div className="admin-title-row"><div><div className="admin-eyebrow">IDENTITY · TENANT ACCESS</div><h1>Organisations<span>.</span></h1><p>Provision institutional workspaces and manage each team roster.</p></div><span className="admin-count">{organisations.length} WORKSPACES</span></div>
           {flash && <div className={`admin-flash${flash.error ? " error" : ""}`} role="status">{flash.text}</div>}

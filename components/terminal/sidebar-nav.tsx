@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MODULES, MODULE_GROUPS, moduleForPath } from "@/lib/catalog/modules";
+import type { ReactNode } from "react";
 import { useShell } from "./shell-context";
+import { ModuleIcon } from "./module-icon";
 
-export function SidebarNav({ showAdmin }: { showAdmin: boolean }) {
+export function SidebarNav({ showAdmin, brand, footer }: { showAdmin: boolean; brand?: ReactNode; footer?: ReactNode }) {
   const pathname = usePathname();
   const active = moduleForPath(pathname);
   const { navOpen, setNavOpen } = useShell();
@@ -21,6 +23,7 @@ export function SidebarNav({ showAdmin }: { showAdmin: boolean }) {
           if (event.key === "Escape") close();
         }}
       >
+        {brand && <div className="term-side-brand">{brand}</div>}
         {MODULE_GROUPS.map((group) => (
           <div className="nav-group" key={group}>
             <div className="nav-group-label">{group}</div>
@@ -36,8 +39,9 @@ export function SidebarNav({ showAdmin }: { showAdmin: boolean }) {
                       title={m.description}
                       onClick={close}
                     >
-                      <span className="nav-code">{m.code}</span>
+                      <ModuleIcon code={m.code} />
                       <span className="nav-label">{m.label}</span>
+                      <span className="nav-code">{m.code}</span>
                     </Link>
                   </li>
                 );
@@ -51,13 +55,15 @@ export function SidebarNav({ showAdmin }: { showAdmin: boolean }) {
             <ul>
               <li>
                 <Link href="/admin" className="nav-link" onClick={close}>
-                  <span className="nav-code">ADM</span>
+                  <ModuleIcon code="ADM" />
                   <span className="nav-label">Administration</span>
+                  <span className="nav-code">ADM</span>
                 </Link>
               </li>
             </ul>
           </div>
         )}
+        {footer && <div className="term-side-foot">{footer}</div>}
       </nav>
       {navOpen && <button type="button" className="term-scrim" aria-label="Close navigation" onClick={close} />}
     </>

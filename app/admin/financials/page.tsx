@@ -29,6 +29,8 @@ import {
 import { listMetricDefinitions } from "@/lib/data/metrics";
 import { STATEMENT_TYPES, type StatementType } from "@/lib/financials/validation";
 import { availableExtractors } from "@/lib/adapters/extraction";
+import { AdminSidebar } from "@/components/admin/admin-sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Figures" };
 
@@ -122,58 +124,7 @@ export default async function FiguresDeskPage({
 
   return (
     <main className="admin-shell">
-      <aside className="admin-sidebar">
-        <Link className="brand" href="/">
-          <span className="brand-mark">
-            S<span>•</span>
-          </span>
-          <span className="brand-copy">
-            <strong>SAMUEL</strong>
-            <small>FINANCIAL INTELLIGENCE</small>
-          </span>
-        </Link>
-        <div className="admin-context">
-          SFI PLATFORM <span>DESK</span>
-        </div>
-        <div className="admin-nav-label">RESEARCH DESK</div>
-        <Link className="admin-nav" href="/admin/companies">
-          <i>▢</i> Companies
-        </Link>
-        <Link className="admin-nav" href="/admin/people">
-          <i>☰</i> Leadership
-        </Link>
-        <Link className="admin-nav active" href="/admin/financials">
-          <i>₦</i> Figures
-        </Link>
-        <Link className="admin-nav" href="/admin/corporate-actions">
-          <i>÷</i> Corporate actions
-        </Link>
-        <Link className="admin-nav" href="/admin/public-offers">
-          <i>◎</i> Public offers
-        </Link>
-        <Link className="admin-nav" href="/admin/documents">
-          <i>▤</i> Document review
-        </Link>
-        <Link className="admin-nav" href="/admin/announcements">
-          <i>◈</i> Announcements
-        </Link>
-        <Link className="admin-nav" href="/admin/editorial">
-          <i>✎</i> Research
-        </Link>
-        {staff.isPlatformAdmin ? (
-          <Link className="admin-nav" href="/admin">
-            <i>▦</i> Administration
-          </Link>
-        ) : null}
-        <Link className="admin-nav" href="/companies">
-          <i>▣</i> Company directory
-        </Link>
-        <div className="admin-sidebar-foot">
-          <span className="secure-indicator" /> STAFF SESSION ACTIVE
-          <br />
-          <small>Roles are verified server-side on every action.</small>
-        </div>
-      </aside>
+      <AdminSidebar />
 
       <section className="admin-main">
         <header className="admin-topbar">
@@ -189,7 +140,7 @@ export default async function FiguresDeskPage({
               <button>Sign out</button>
             </form>
           </div>
-        </header>
+        <ThemeToggle /></header>
 
         <div className="admin-content">
           <div className="admin-title-row">

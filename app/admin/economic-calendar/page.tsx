@@ -4,6 +4,8 @@ import { signOut } from "@/app/auth/actions";
 import { CalendarEntryForm, EventTypeLabel, ReviewCalendarEvent } from "@/components/admin/economic-calendar-desk";
 import { requireStaffRole } from "@/lib/auth/staff";
 import { listCalendarAudit, listCalendarDeskEvents, type DeskCalendarEvent } from "@/lib/data/economic-calendar";
+import { AdminSidebar } from "@/components/admin/admin-sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Economic calendar" };
 function formatWat(iso: string | null) {
@@ -28,14 +30,8 @@ export default async function EconomicCalendarDesk({ searchParams }: { searchPar
     {event.reviewStatus === "pending" ? <ReviewCalendarEvent event={event} /> : null}
   </article>;
   return <main className="admin-shell">
-    <aside className="admin-sidebar"><Link className="brand" href="/"><span className="brand-mark">S<span>•</span></span><span className="brand-copy"><strong>SAMUEL</strong><small>FINANCIAL INTELLIGENCE</small></span></Link>
-      <div className="admin-context">SFI PLATFORM <span>DESK</span></div><div className="admin-nav-label">RESEARCH DESK</div>
-      <Link className="admin-nav" href="/admin/announcements">Announcements</Link><Link className="admin-nav active" href="/admin/economic-calendar">Economic calendar</Link>
-      <Link className="admin-nav" href="/admin/international">International data</Link>
-      {staff.isPlatformAdmin ? <Link className="admin-nav" href="/admin">Administration</Link> : null}<Link className="admin-nav" href="/calendar">Public calendar</Link>
-      <div className="admin-sidebar-foot"><span className="secure-indicator" /> STAFF SESSION ACTIVE<br /><small>Roles are checked on every action.</small></div>
-    </aside>
-    <section className="admin-main"><header className="admin-topbar"><div><span>Samuel Terminal</span><b>/</b><strong>Economic calendar</strong></div><div className="admin-user"><span className="admin-avatar">{staff.name.slice(0, 1).toUpperCase()}</span><span>{staff.name}</span><form action={signOut}><button>Sign out</button></form></div></header>
+    <AdminSidebar />
+    <section className="admin-main"><header className="admin-topbar"><div><span>Samuel Terminal</span><b>/</b><strong>Economic calendar</strong></div><div className="admin-user"><span className="admin-avatar">{staff.name.slice(0, 1).toUpperCase()}</span><span>{staff.name}</span><form action={signOut}><button>Sign out</button></form></div><ThemeToggle /></header>
       <div className="admin-content"><div className="admin-title-row"><div><div className="admin-eyebrow">MANUAL ENTRY · PHASE 5</div><h1>Economic calendar<span>.</span></h1><p>Record MPC meetings, NBS releases and auctions from a published source. Nothing appears publicly before approval.</p></div><span className="admin-role-pill">{staff.roles.join(" · ").toUpperCase() || "PLATFORM ADMIN"}</span></div>
         <div className="admin-panels"><section className="admin-panel"><div className="admin-panel-heading"><div><span>{target ? "CORRECTION" : "ENTRY"}</span><h2>{target ? `New version: ${target.title}` : "Record an event"}</h2></div><span className="admin-count">PENDING REVIEW</span></div><CalendarEntryForm correcting={target} /></section>
           <section className="admin-panel"><div className="admin-panel-heading"><div><span>REVIEW QUEUE</span><h2>Pending entries</h2></div><span className="admin-count">{pending.length}</span></div>{pending.length ? <div className="review-list">{pending.map(row)}</div> : <p className="panel-note">No entries are waiting for review.</p>}</section></div>

@@ -5,6 +5,7 @@ import { requireStaffRole } from "@/lib/auth/staff";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { reviewDraft } from "./review-draft";
+import { AdminShell } from "@/components/admin/admin-shell";
 
 const path = "/admin/international";
 
@@ -62,8 +63,8 @@ export default async function InternationalDesk({ searchParams }: {
     .select("id,series_id,name,reported,unit,magnitude,period_start,period_end,retrieved_at,source_uri,value_reviewed_at,value_reason,can_review_value")
     .order("value_reviewed_at", { ascending: true, nullsFirst: true })
     .order("series_id").order("period_start", { ascending: false }).limit(100);
-  return <main className="admin-main">
-    <div className="admin-content">
+  return <AdminShell title="International data review">
+    <div>
       <Link href="/admin/economic-calendar">← Economic calendar</Link>
       <h1>International data review</h1>
       <p>Check the value, period and units against the provider’s data. Record your evidence in the review reason.</p>
@@ -99,8 +100,7 @@ export default async function InternationalDesk({ searchParams }: {
             <a href={row.evidence} target="_blank" rel="noreferrer">Check release ↗</a>
           </div>)}
           <div className="review-row-actions">
-            <button type="submit" name="decision" value="approve-corrections"
-              style={{background:"#123954",color:"#fff",padding:"12px 18px",fontWeight:700,cursor:"pointer"}}>
+            <button type="submit" name="decision" value="approve-corrections" className="btn btn-primary">
               Approve selected {oil ? "EIA" : "World Bank"} corrections
             </button>
           </div>
@@ -131,5 +131,5 @@ export default async function InternationalDesk({ searchParams }: {
           </article>)}
       </section>
     </div>
-  </main>;
+  </AdminShell>;
 }

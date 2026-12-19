@@ -1,23 +1,25 @@
 .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; margin:22px 0 32px }
-.card { min-width:0; background:white; border:1px solid var(--pub-line); border-top:3px solid #096e68; padding:clamp(14px,2vw,26px); color:#122e48; font:14px/1.5 var(--sans); align-self:start }
-.card + .card { border-top-color:#28569a }
+.card { min-width:0; background:var(--pub-card); border:1px solid var(--pub-line); border-top:3px solid var(--pub-series-annual); padding:clamp(14px,2vw,26px); color:var(--pub-heading); font:14px/1.5 var(--sans); align-self:start }
+.card + .card { border-top-color:var(--pub-series-monthly) }
 .card h2 { font: bold clamp(21px,2vw,27px)/1.25 Georgia,serif; margin:14px 0 8px }
 .top,.number { display:flex; align-items:baseline; flex-wrap:wrap; gap:6px }
-.top { justify-content:space-between; text-transform:uppercase; letter-spacing:1px; color:#496178; font:600 11px/1.5 var(--mono) }
-.number { font-size:15px; color:#405a70; font-variant-numeric:tabular-nums }
-.number strong { color:#112d46; font-size:clamp(30px,3vw,40px); line-height:1.25; letter-spacing:-1px }
+.top { justify-content:space-between; text-transform:uppercase; letter-spacing:1px; color:var(--pub-muted); font:600 11px/1.5 var(--mono) }
+.number { font-size:15px; color:var(--pub-text-2); font-variant-numeric:tabular-nums }
+.number strong { color:var(--pub-heading); font-size:clamp(30px,3vw,40px); line-height:1.25; letter-spacing:-1px }
 .number span { margin-left:auto; font-weight:600; font-size:14px }
-.axis { margin:21px 0 2px; font-size:12px; color:#486077 }
-.plot { width:100%; display:block; overflow:visible; font:14px var(--sans); fill:#496178; font-variant-numeric:tabular-nums }
+.axis { margin:21px 0 2px; font-size:12px; color:var(--pub-muted) }
+/* Drawn at its measured pixel width (see useChartWidth), never stretched, so text stays 13px. */
+.plotWrap { width:100%; min-width:0; overflow:hidden }
+.plot { display:block; overflow:visible; font:13px var(--sans); fill:var(--pub-muted); font-variant-numeric:tabular-nums }
 .plot rect { cursor:pointer }
 .plot rect:focus-visible { outline:2px solid #957124 }
-.data { margin-top:10px; border-block:1px solid #dce4ea }
+.data { margin-top:10px; border-block:1px solid var(--pub-line) }
 .data summary { cursor:pointer; padding:12px 0; font-weight:600 }
 .data table { border-collapse:collapse; width:100%; font-size:13px; font-variant-numeric:tabular-nums }
-.data td,.data th { padding:8px 3px; border-top:1px solid #e5ebef; text-align:right; overflow-wrap:anywhere }
+.data td,.data th { padding:8px 3px; border-top:1px solid var(--pub-line); text-align:right; overflow-wrap:anywhere }
 .data td:first-child,.data th:first-child { text-align:left }
-.credit { color:#506476; margin-top:16px; font-size:13px }
+.credit { color:var(--pub-muted); margin-top:16px; font-size:13px }
 .credit p { margin:5px 0 0 }
-.credit a { color:#174c74; text-decoration:underline; text-underline-offset:3px }
+.credit a { color:var(--pub-link); text-decoration:underline; text-underline-offset:3px }
 @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:540px){.plot{font-size:17px}.data table{font-size:12px}.number span{margin-left:0;flex-basis:100%}}
+@media(max-width:540px){.data table{font-size:12px}.number span{margin-left:0;flex-basis:100%}}

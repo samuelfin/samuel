@@ -4,6 +4,7 @@ import { requireStaffRole } from "@/lib/auth/staff";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { recordAiEvent, recordAiExposure, reviewAiEvent, reviewAiExposure } from "./actions";
+import { AdminShell } from "@/components/admin/admin-shell";
 
 export const metadata: Metadata = { title: "AI event-impact desk" };
 
@@ -39,7 +40,7 @@ export default async function AiEventDeskPage() {
   const events = (approvedEvents ?? []) as Array<{ id: string; title: string }>;
   const companyRows = (companies ?? []) as CompanyRow[];
 
-  return <>
+  return <AdminShell title="Event-impact desk">
     <PageHeader code="ADMIN / AI" title="Event-impact desk" description="Record events and evidence-backed exposure tags. Each row begins pending and requires human review before readers can see it." />
     <PanelGrid>
       <Panel title="Record event" span={6}>
@@ -77,5 +78,5 @@ export default async function AiEventDeskPage() {
         </article>)}</div>}
       </Panel>
     </PanelGrid>
-  </>;
+  </AdminShell>;
 }

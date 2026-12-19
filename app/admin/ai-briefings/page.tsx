@@ -3,6 +3,7 @@ import { Notice, PageHeader, Panel } from "@/components/terminal/ui";
 import { requireStaffRole } from "@/lib/auth/staff";
 import { createClient } from "@/lib/supabase/server";
 import { reviewAiBriefing } from "./actions";
+import { AdminShell } from "@/components/admin/admin-shell";
 
 export const metadata: Metadata = { title: "AI briefing review" };
 
@@ -42,7 +43,7 @@ export default async function AiBriefingReviewPage() {
     citationsByRun.set(citation.run_id, [...(citationsByRun.get(citation.run_id) ?? []), citation]);
   }
 
-  return <>
+  return <AdminShell title="AI briefing review">
     <PageHeader code="AI / REVIEW" title="AI briefing review" description="AI-generated text remains a private draft until an editor or publisher records a decision." />
     <Panel title="Pending human review">
       {drafts.length === 0 ? <Notice tone="info">No AI briefing drafts are waiting for review.</Notice> : <div className="ai-draft-list">
@@ -61,5 +62,5 @@ export default async function AiBriefingReviewPage() {
         </article>)}
       </div>}
     </Panel>
-  </>;
+  </AdminShell>;
 }

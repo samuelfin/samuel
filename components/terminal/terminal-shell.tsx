@@ -9,6 +9,8 @@ import { ShellProvider, NavToggle } from "./shell-context";
 import { SidebarNav } from "./sidebar-nav";
 import { GlobalSearch } from "./global-search";
 import { WatClock } from "./wat-clock";
+import { MarketSession } from "./market-session";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 /** Persistent terminal frame: command bar, module navigation, content and status bar. */
 export async function TerminalShell({ user, tier, children }: { user: SessionUser; tier: string; children: ReactNode }) {
@@ -34,29 +36,43 @@ export async function TerminalShell({ user, tier, children }: { user: SessionUse
     <ShellProvider>
       <div className="term">
         <a className="skip-link" href="#main">Skip to content</a>
+        <SidebarNav
+          showAdmin={user.isPlatformAdmin && !isPreview}
+          brand={
+            <Link href="/terminal" className="term-brand" aria-label="Samuel Terminal — Overview">
+              <span className="term-mark" aria-hidden="true">S</span>
+              <span className="term-brand-text"><strong>SAMUEL</strong><small>Terminal</small></span>
+            </Link>
+          }
+          footer={
+            <div className="term-side-card">
+              <span className={`feed-pill ${feeds ? "is-on" : "is-off"}`}>
+                <i aria-hidden="true" />
+                {feeds ? `${feeds} live data feeds` : "No live price feed"}
+              </span>
+              <p>
+                {feeds
+                  ? "Values come only from authorised, attributed sources."
+                  : "Prices appear once a licensed market data feed is connected. Everything else shown is approved and sourced."}
+              </p>
+              <Link href="/" className="term-side-link">Public site ↗</Link>
+            </div>
+          }
+        />
         <header className="term-top">
           <NavToggle />
-          <Link href="/terminal" className="term-brand" aria-label="Samuel Terminal — Overview">
-            <span className="term-mark" aria-hidden="true">S</span>
-            <span className="term-brand-text"><strong>SAMUEL</strong> TERMINAL</span>
-          </Link>
           <GlobalSearch companies={companies} />
           <div className="term-top-meta">
-            <span
-              className={`feed-pill ${feeds ? "is-on" : "is-off"}`}
-              title={feeds ? `${feeds} authorised datasets connected` : "No authorised market data feed is connected"}
-            >
-              <i aria-hidden="true" />
-              {feeds ? `${feeds} feeds` : "No live feed"}
-            </span>
+            <MarketSession />
             <WatClock />
+            <ThemeToggle />
             <div className="term-user">
               <span className="term-avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
-              <Link href="/terminal/profile" className="term-user-name">{user.name}</Link>
-              {!isPreview && <span className="preview-pill">{tier}</span>}
-              {isPreview ? (
-                <span className="preview-pill" title="Supabase is not configured; running without authentication in development only">Local preview</span>
-              ) : (
+              <span className="term-user-id">
+                <Link href="/terminal/profile" className="term-user-name">{user.name}</Link>
+                <small>{isPreview ? "Development only" : `${tier} plan`}</small>
+              </span>
+              {!isPreview && (
                 <form action={signOut}>
                   <button type="submit" className="term-signout">Sign out</button>
                 </form>
@@ -64,7 +80,6 @@ export async function TerminalShell({ user, tier, children }: { user: SessionUse
             </div>
           </div>
         </header>
-        <SidebarNav showAdmin={user.isPlatformAdmin && !isPreview} />
         <main id="main" className="term-main" tabIndex={-1}>
           {children}
         </main>

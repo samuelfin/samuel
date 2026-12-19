@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { signOut } from "@/app/auth/actions";
 import { DocumentUploadForm, OpenDocumentButton, ReviewDecision } from "@/components/admin/document-desk";
 import { requireStaffRole } from "@/lib/auth/staff";
 import { listRecentlyReviewed, listReviewQueue, type ReviewQueueItem } from "@/lib/data/documents";
 import { listApprovedCompanies } from "@/lib/data/companies";
+import { AdminSidebar } from "@/components/admin/admin-sidebar";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Document review" };
 
@@ -66,16 +67,7 @@ export default async function DocumentReviewPage() {
 
   return (
     <main className="admin-shell">
-      <aside className="admin-sidebar">
-        <Link className="brand" href="/"><span className="brand-mark">S<span>•</span></span><span className="brand-copy"><strong>SAMUEL</strong><small>FINANCIAL INTELLIGENCE</small></span></Link>
-        <div className="admin-context">SFI PLATFORM <span>DESK</span></div>
-        <div className="admin-nav-label">RESEARCH DESK</div>
-        <Link className="admin-nav active" href="/admin/documents"><i>▤</i> Document review</Link>
-        <Link className="admin-nav" href="/admin/announcements"><i>◈</i> Announcements</Link>
-        {staff.isPlatformAdmin ? <Link className="admin-nav" href="/admin"><i>▦</i> Administration</Link> : null}
-        <Link className="admin-nav" href="/"><i>◈</i> Terminal</Link>
-        <div className="admin-sidebar-foot"><span className="secure-indicator" /> STAFF SESSION ACTIVE<br /><small>Roles are verified server-side on every action.</small></div>
-      </aside>
+      <AdminSidebar />
 
       <section className="admin-main">
         <header className="admin-topbar">
@@ -85,7 +77,7 @@ export default async function DocumentReviewPage() {
             <span>{staff.name}</span>
             <form action={signOut}><button>Sign out</button></form>
           </div>
-        </header>
+        <ThemeToggle /></header>
 
         <div className="admin-content">
           <div className="admin-title-row">

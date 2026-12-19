@@ -413,7 +413,7 @@ export function OverviewTiles({
             return (
               <div className="tile" key={entry.code}>
                 <span className="tile-label">{definition?.label ?? entry.fallback}</span>
-                <strong className="tile-value num">Pending verification</strong>
+                <strong className="tile-value num is-pending">Pending verification</strong>
                 <span className="tile-foot">
                   {definition
                     ? "Not calculated for FY" + year.financialYear
