@@ -1,11 +1,28 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PublicIndicator } from "@/lib/data/public";
 import type { FEDFUNDS, NIGERIA_ENERGY, NIGERIA_WDI } from "@/lib/catalog/indicators";
+import { monthLabel, pickAxisLabels } from "./series-chart-layout";
 import styles from "./series-history.module.css";
 
-const month = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+/** Chart geometry in CSS pixels; the SVG is drawn at its real width so text never scales. */
+const CHART_H = 230, LEFT = 56, RIGHT = 18, TOP = 12, BASE = CHART_H - 40, LABEL_Y = CHART_H - 14;
+
+/** The chart's rendered width, measured after mount; 536 until then (and on the server). */
+function useChartWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(536);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(240, Math.round(entry.contentRect.width))));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
 const price = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3, minimumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -13,6 +30,7 @@ export function SeriesHistory({ points, annual, series }: {
   points: PublicIndicator[]; annual: boolean; series?: (typeof NIGERIA_WDI | typeof NIGERIA_ENERGY)[number] | typeof FEDFUNDS;
 }) {
   const [selected, select] = useState<string | null>(null);
+  const [chartRef, chartWidth] = useChartWidth();
   const title = series?.name ?? (annual ? "Nigeria GDP" : "US crude oil production");
   const population = series?.unit === "count";
   const percent = series?.unit === "percent";
@@ -23,7 +41,7 @@ export function SeriesHistory({ points, annual, series }: {
     const year = Number(p.periodStart.slice(0, 4));
     const slot = annual ? year : year * 12 + Number(p.periodStart.slice(5, 7));
     const value = Number(p.value) / divisor;
-    return { ...p, slot, amount: value, label: annual ? String(year) : month.format(new Date(p.periodStart)) };
+    return { ...p, slot, amount: value, label: annual ? String(year) : monthLabel(p.periodStart) };
   });
   const latest = rows.at(-1);
   if (!latest) return <article className={styles.card}><h2>{title}</h2>
@@ -36,8 +54,11 @@ export function SeriesHistory({ points, annual, series }: {
   const bottom = Math.floor(low / step) * step;
   const count = Math.max(1, Math.ceil((high - bottom) / step));
   const width = latest.slot - rows[0].slot || 1;
-  const x = (slot: number) => 62 + 454 * (slot - rows[0].slot) / width;
-  const y = (v: number) => 166 - 148 * (v - bottom) / (count * step);
+  const plotW = chartWidth - LEFT - RIGHT;
+  const x = (slot: number) => LEFT + plotW * (slot - rows[0].slot) / width;
+  const y = (v: number) => BASE - (BASE - TOP) * (v - bottom) / (count * step);
+  const labelled = new Set(pickAxisLabels(rows.map(r => x(r.slot)), rows.map(r => r.label)));
+  const hit = Math.min(36, plotW / width);
   const colour = annual ? "#096e68" : "#28569a";
   const unit = energy ? "million barrels/day" : population ? "million people" : series ? "" : "billion";
   const axis = energy ? "Million barrels per day" : population ? "Millions of people" :
@@ -57,12 +78,13 @@ export function SeriesHistory({ points, annual, series }: {
     </p>}
     <div className={styles.axis}>{axis}</div>
     {rows.length < 2 ? <p>More approved periods are needed for a chart.</p> :
-    <svg className={styles.plot} viewBox="0 0 536 206" role="group" aria-label={title + " history. Select a point to inspect its value."}
+    <div ref={chartRef} className={styles.plotWrap}>
+    <svg className={styles.plot} width={chartWidth} height={CHART_H} viewBox={`0 0 ${chartWidth} ${CHART_H}`} role="group" aria-label={title + " history. Select a point to inspect its value."}
       onMouseLeave={() => select(null)}>
       {Array.from({length:count+1},(_,i) => {
         const tick = bottom + step * i;
-        return <g key={i}><text x="51" y={y(tick)+4} textAnchor="end">{Number(tick.toFixed(3))}</text>
-          <line x1="62" x2="516" y1={y(tick)} y2={y(tick)} stroke="#dce4ea" strokeDasharray={i ? "3 4" : undefined}/></g>;
+        return <g key={i}><text x={LEFT - 10} y={y(tick)+4} textAnchor="end">{Number(tick.toFixed(3))}</text>
+          <line x1={LEFT} x2={chartWidth - RIGHT} y1={y(tick)} y2={y(tick)} stroke="#dce4ea" strokeDasharray={i ? "3 4" : undefined}/></g>;
       })}
       {rows.map((p,i) => {
         const prev = rows[i-1];
@@ -70,17 +92,17 @@ export function SeriesHistory({ points, annual, series }: {
         const choose = () => select(p.periodEnd);
         return <g key={p.periodEnd}>
           {prev && prev.slot+1 === p.slot && <line x1={x(prev.slot)} y1={y(prev.amount)} x2={x(p.slot)} y2={y(p.amount)} stroke={colour} strokeWidth="3" />}
-          {active && <line x1={x(p.slot)} x2={x(p.slot)} y1={y(p.amount)} y2="166" stroke={colour} strokeDasharray="4 3"/>}
-          <circle cx={x(p.slot)} cy={y(p.amount)} r={active ? 7 : 4} stroke="white" strokeWidth="1.5" fill={colour}/>
-          {(i===0 || i===rows.length-1 || (i%Math.ceil(rows.length/4)===0 && latest.slot-p.slot>=width/6)) &&
-            <text x={x(p.slot)} y="193" textAnchor={i===0?"start":i===rows.length-1?"end":"middle"}>{p.label}</text>}
-          <rect x={x(p.slot)-Math.min(18,227/width)} width={Math.min(36,454/width)} y="4" height="170"
+          {active && <line x1={x(p.slot)} x2={x(p.slot)} y1={y(p.amount)} y2={BASE} stroke={colour} strokeDasharray="4 3"/>}
+          <circle cx={x(p.slot)} cy={y(p.amount)} r={active ? 6 : 3.5} stroke="white" strokeWidth="1.5" fill={colour}/>
+          {labelled.has(i) &&
+            <text x={x(p.slot)} y={LABEL_Y} textAnchor={i===0?"start":i===rows.length-1?"end":"middle"}>{p.label}</text>}
+          <rect x={x(p.slot)-hit/2} width={hit} y={TOP - 8} height={BASE - TOP + 16}
             fill="transparent" tabIndex={0} role="button" aria-label={p.label+" "+format(p.amount)+" "+unit}
             onMouseEnter={choose} onFocus={choose} onClick={choose} onBlur={() => select(null)}
             onKeyDown={e => { if (e.key==="Enter" || e.key===" ") { e.preventDefault(); choose(); } if (e.key==="Escape") select(null); }}/>
         </g>;
       })}
-    </svg>}
+    </svg></div>}
     <details className={styles.data}>
       <summary>Reported figures · {rows.length} periods</summary>
       <table><thead><tr><th>Period</th><th>{population ? "People" : percent ? "%" : energy ? "Thousand bbl/day" : "Current US$"}</th><th>{fred ? "Source date" : energy ? "EIA edition" : "WDI release"}</th></tr></thead>

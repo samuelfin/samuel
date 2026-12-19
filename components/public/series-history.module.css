@@ -8,7 +8,9 @@
 .number strong { color:#112d46; font-size:clamp(30px,3vw,40px); line-height:1.25; letter-spacing:-1px }
 .number span { margin-left:auto; font-weight:600; font-size:14px }
 .axis { margin:21px 0 2px; font-size:12px; color:#486077 }
-.plot { width:100%; display:block; overflow:visible; font:14px var(--sans); fill:#496178; font-variant-numeric:tabular-nums }
+/* Drawn at its measured pixel width (see useChartWidth), never stretched, so text stays 13px. */
+.plotWrap { width:100%; min-width:0; overflow:hidden }
+.plot { display:block; overflow:visible; font:13px var(--sans); fill:#496178; font-variant-numeric:tabular-nums }
 .plot rect { cursor:pointer }
 .plot rect:focus-visible { outline:2px solid #957124 }
 .data { margin-top:10px; border-block:1px solid #dce4ea }
@@ -20,4 +22,4 @@
 .credit p { margin:5px 0 0 }
 .credit a { color:#174c74; text-decoration:underline; text-underline-offset:3px }
 @media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:540px){.plot{font-size:17px}.data table{font-size:12px}.number span{margin-left:0;flex-basis:100%}}
+@media(max-width:540px){.data table{font-size:12px}.number span{margin-left:0;flex-basis:100%}}
