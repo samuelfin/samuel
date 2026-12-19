@@ -27,6 +27,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 **Phase 9 Data API is implemented in code, not externally launched.** Free organization-scoped keys, explicit read scopes, revocation, rate limits, append-only usage records, citations, cursor pagination and the OpenAPI guide are present. No payment provider or NGX price feed is connected. Company financial-history redistribution remains behind a default-off setting because ownership is an open decision; all API rows also require an active source licence that expressly allows redistribution. See `docs/phase9-data-api.md`.
 
+**Samuel Vault (sector data bank) is built in code, Stages A–E.** Sector taxonomy and pending-only rule-based auto-tagging, figure suggestions from approved-tag documents, public `/sectors` pages, AI storylines over the Phase 8 layer, and per-source collectors (CBN, NBS, issuer IR, NGX documents, OPEC and EIA reports). Every collector switch (`collector.<provider>.rights_approved`) and `sector_storylines.enabled` is off. The starting sub-sector list, storyline prompt wording and per-source collection rights are open human decisions. See `docs/superpowers/plans/2026-12-17-sector-databank.md`.
+
 **Roadmap:** Phase 6 is preparation only, not a launched pilot; Phase 7 has no live collection enabled; Phase 8 has external generation disabled and human gates outstanding; Phase 9 has no live customer launch until rights and deployment checks are complete. Next: Phase 10 scale, following a plan and approval. Follow `docs/blueprints/SFI_ARCHITECTURE_V2.md` for ordering.
 
 Do not start a phase that has not been approved. Plan first, show the plan, then build.

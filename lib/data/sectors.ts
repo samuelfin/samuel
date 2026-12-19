@@ -20,7 +20,7 @@ export interface SectorDocument {
   id: string;
   title: string;
   sourceUri: string;
-  uploadedAt: string;
+  recordedAt: string;
 }
 
 export interface SectorSeries {
@@ -69,11 +69,15 @@ export async function listPublicSectors(): Promise<PublicSector[]> {
     .eq("review_status", "approved");
   if (stErr) fail("sector series tags", stErr);
 
-  const docMap = new Map<string, number>();
+  // Count distinct documents: one document may carry a sector tag and a
+  // sub-sector tag for the same sector.
+  const docSets = new Map<string, Set<string>>();
   for (const tag of docTags ?? []) {
     const doc = tag.documents as unknown as { review_status: string; licence_class: string } | null;
     if (!doc || doc.review_status !== "approved" || doc.licence_class === "unverified") continue;
-    docMap.set(tag.sector_id, (docMap.get(tag.sector_id) ?? 0) + 1);
+    const set = docSets.get(tag.sector_id) ?? new Set<string>();
+    set.add(tag.document_id);
+    docSets.set(tag.sector_id, set);
   }
 
   const serMap = new Map<string, number>();
@@ -84,7 +88,7 @@ export async function listPublicSectors(): Promise<PublicSector[]> {
   return sectors.map((s) => ({
     id: s.id,
     name: s.name,
-    documentCount: docMap.get(s.id) ?? 0,
+    documentCount: docSets.get(s.id)?.size ?? 0,
     seriesCount: serMap.get(s.id) ?? 0,
   }));
 }
@@ -101,7 +105,7 @@ export async function getPublicSector(sectorId: string): Promise<SectorDetail | 
 
   const { data: tags, error: tErr } = await db
     .from("document_sector_tags")
-    .select("document_id, documents(id,title,source_uri,uploaded_at,review_status,licence_class)")
+    .select("document_id, documents(id,title,source_uri,created_at,review_status,licence_class)")
     .eq("sector_id", sectorId)
     .eq("review_status", "approved");
   if (tErr) fail("sector documents", tErr);
@@ -111,7 +115,7 @@ export async function getPublicSector(sectorId: string): Promise<SectorDetail | 
   for (const tag of tags ?? []) {
     const doc = tag.documents as unknown as {
       id: string; title: string; source_uri: string;
-      uploaded_at: string; review_status: string; licence_class: string;
+      created_at: string; review_status: string; licence_class: string;
     };
     if (!doc || doc.review_status !== "approved" || doc.licence_class === "unverified") continue;
     if (seen.has(doc.id)) continue;
@@ -120,7 +124,7 @@ export async function getPublicSector(sectorId: string): Promise<SectorDetail | 
       id: doc.id,
       title: doc.title,
       sourceUri: doc.source_uri,
-      uploadedAt: doc.uploaded_at,
+      recordedAt: doc.created_at,
     });
   }
 

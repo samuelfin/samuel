@@ -94,6 +94,7 @@ describe("migrations", () => {
       "202612170002_international_value_reviews.sql",
       "202612170003_sector_taxonomy_and_tags.sql",
       "202612180001_sector_storylines.sql",
+      "202612190001_vault_collectors.sql",
     ]);
   });
 });
@@ -157,6 +158,7 @@ describe("Phase 7 collector write boundary", () => {
   it("accepts a source document through the worker role and leaves it pending", async () => {
     const licence = await createActiveLicence("cbn");
     await db.query("update public.data_licences set allows_collection = true where id = $1", [licence]);
+    await db.query("update public.platform_settings set value = 'true'::jsonb where key = 'collector.cbn.rights_approved'");
     const digest = "a".repeat(64);
     const item = {
       title: "CBN release candidate",
@@ -198,6 +200,7 @@ describe("Phase 7 collector write boundary", () => {
   it("rejects a provider mismatch and source URLs outside the official host", async () => {
     const licence = await createActiveLicence("cbn");
     await db.query("update public.data_licences set allows_collection = true where id = $1", [licence]);
+    await db.query("update public.platform_settings set value = 'true'::jsonb where key = 'collector.cbn.rights_approved'");
     const badItem = { title: "outside", source_uri: "https://example.com/a.pdf", content_sha256: "b".repeat(64) };
     await expectSqlError(db.query(
       "select * from public.record_collector_batch('cbn','nbs.publications',$1::jsonb,'manual')", [JSON.stringify([badItem])],

@@ -9,7 +9,7 @@ import { unavailable, type Unavailable } from "@/lib/market-data/types";
  * Status reflects docs/DATA_PROVIDER_ASSESSMENT.md (desk review, 17 Nov 2026).
  */
 
-export type ProviderId = "world_bank" | "eia" | "ngx" | "fmdq" | "cbn" | "nbs" | "dmo" | "sec" | "nuprc" | "issuer_ir" | "sfi";
+export type ProviderId = "world_bank" | "eia" | "ngx" | "fmdq" | "cbn" | "nbs" | "dmo" | "sec" | "nuprc" | "opec" | "issuer_ir" | "sfi";
 
 export type AccessModel = "licensed_api" | "official_publications" | "issuer_documents" | "internal";
 export type RightsStatus = "quote_required" | "terms_unconfirmed" | "per_document" | "owned" | "approved";
@@ -34,6 +34,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   dmo: { id: "dmo", name: "Debt Management Office", shortName: "DMO", url: "https://www.dmo.gov.ng/", coverage: "FGN bonds, savings bonds, sukuk, public debt", access: "official_publications", rights: "terms_unconfirmed" },
   sec: { id: "sec", name: "Securities and Exchange Commission Nigeria", shortName: "SEC", url: "https://sec.gov.ng/", coverage: "Rules, notices, registered operators", access: "official_publications", rights: "terms_unconfirmed" },
   nuprc: { id: "nuprc", name: "Nigerian Upstream Petroleum Regulatory Commission", shortName: "NUPRC", url: "https://www.nuprc.gov.ng/", coverage: "Crude oil and condensate production", access: "official_publications", rights: "terms_unconfirmed" },
+  opec: { id: "opec", name: "Organization of the Petroleum Exporting Countries", shortName: "OPEC", url: "https://www.opec.org/", coverage: "Monthly oil market reports", access: "official_publications", rights: "terms_unconfirmed" },
   issuer_ir: { id: "issuer_ir", name: "Issuer investor-relations sites", shortName: "Issuers", url: "", coverage: "Annual/interim reports, announcements", access: "issuer_documents", rights: "per_document" },
   sfi: { id: "sfi", name: "Samuel Financial Intelligence", shortName: "SFI", url: "", coverage: "Research, editorial, derived metrics", access: "internal", rights: "owned" },
 };
@@ -79,6 +80,8 @@ export const DATASETS = {
   "nbs.publications": "nbs",
   "issuer_ir.documents": "issuer_ir",
   "ngx.documents": "ngx",
+  "opec.publications": "opec",
+  "eia.publications": "eia",
   "fixed_income.instruments": "dmo",
   "fixed_income.auctions": "dmo",
   "fixed_income.yields": "fmdq",

@@ -126,5 +126,14 @@ export async function uploadSourceDocument(input: UploadInput): Promise<UploadOu
     return { ok: false, error: "The document could not be recorded." };
   }
 
+  // Samuel Vault: propose pending sector tags from the classification rules.
+  // Tags are only suggestions for Vault · Sector review (rule 11), so a failure
+  // here never fails the upload; the document is already safely recorded.
+  const { error: tagError } = await admin.rpc("run_sector_auto_tagger", {
+    p_actor: staff.userId,
+    p_document_id: data as string,
+  });
+  if (tagError) console.warn("Vault auto-tagger skipped for an upload", tagError.code);
+
   return { ok: true, documentId: data as string };
 }

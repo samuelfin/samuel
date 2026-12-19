@@ -27,6 +27,16 @@ class CollectorWriter:
                     raise RuntimeError("Collector database returned no job result")
                 return {"job_id": str(row[0]), "records_inserted": row[1], "records_duplicate": row[2]}
 
+    def source_enabled(self, provider_id: str) -> bool:
+        """True only when the database rights switch is on and an active licence allows collection."""
+        import psycopg
+
+        with psycopg.connect(self.database_url, connect_timeout=10, application_name="sfi-collector") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute("select public.collector_source_enabled(%s)", (provider_id,))
+                row = cursor.fetchone()
+                return bool(row and row[0] is True)
+
     def existing_document_path(self, provider_id: str, dataset_id: str, digest: str) -> str | None:
         import psycopg
 

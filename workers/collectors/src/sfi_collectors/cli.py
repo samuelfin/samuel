@@ -13,12 +13,28 @@ from .storage import PendingObjectStore
 from .writer import CollectorWriter
 from .international import SERIES, collect_series
 
+# CLI name -> (provider id, dataset, root URL env, host allowlist env, rights env,
+#              default allowed hosts, document kind). Every source is off until its
+# operator rights switch is set here AND the database switch
+# collector.<provider>.rights_approved is on with an active collection licence.
 SOURCES = {
-    "cbn": ("cbn.publications", "CBN_ROOT_URL", "CBN_ALLOWED_HOSTS", "SFI_CBN_REUSE_APPROVED"),
-    "nbs": ("nbs.publications", "NBS_ROOT_URL", "NBS_ALLOWED_HOSTS", "SFI_NBS_WRITTEN_REUSE_APPROVED"),
-    "issuer_ir": ("issuer_ir.documents", "ISSUER_ROOT_URL", "ISSUER_ALLOWED_HOSTS", "SFI_ISSUER_SOURCE_RIGHTS_CHECKED"),
-    "ngx": ("ngx.documents", "NGX_ROOT_URL", "NGX_ALLOWED_HOSTS", "SFI_NGX_DOCUMENT_DETECTION_APPROVED"),
+    "cbn": ("cbn", "cbn.publications", "CBN_ROOT_URL", "CBN_ALLOWED_HOSTS", "SFI_CBN_REUSE_APPROVED",
+            "cbn.gov.ng", "statistical_release"),
+    "nbs": ("nbs", "nbs.publications", "NBS_ROOT_URL", "NBS_ALLOWED_HOSTS", "SFI_NBS_WRITTEN_REUSE_APPROVED",
+            "nigerianstat.gov.ng", "statistical_release"),
+    "issuer_ir": ("issuer_ir", "issuer_ir.documents", "ISSUER_ROOT_URL", "ISSUER_ALLOWED_HOSTS",
+                  "SFI_ISSUER_SOURCE_RIGHTS_CHECKED", "", "other"),
+    "ngx": ("ngx", "ngx.documents", "NGX_ROOT_URL", "NGX_ALLOWED_HOSTS", "SFI_NGX_DOCUMENT_DETECTION_APPROVED",
+            "ngxgroup.com", "announcement"),
+    "opec": ("opec", "opec.publications", "OPEC_ROOT_URL", "OPEC_ALLOWED_HOSTS", "SFI_OPEC_REUSE_APPROVED",
+             "opec.org", "statistical_release"),
+    "eia_reports": ("eia", "eia.publications", "EIA_REPORTS_ROOT_URL", "EIA_REPORTS_ALLOWED_HOSTS",
+                    "SFI_EIA_REPORTS_APPROVED", "eia.gov", "statistical_release"),
 }
+
+
+class RightsNotApproved(RuntimeError):
+    """A source is switched off. Not a failure: nothing is fetched and no row is written."""
 
 
 def _csv_env(name: str, defaults: str) -> frozenset[str]:
@@ -30,31 +46,34 @@ def collect(provider: str, trigger: str) -> dict[str, object]:
         return collect_series(provider, trigger)
     if provider not in SOURCES:
         raise ValueError("Provider is not enabled for Phase 7 document discovery")
-    dataset, root_key, hosts_key, rights_key = SOURCES[provider]
+    provider_id, dataset, root_key, hosts_key, rights_key, default_hosts, kind = SOURCES[provider]
     if os.environ.get(rights_key) != "1":
-        raise RuntimeError(f"{provider} collector is disabled until its rights gate is recorded")
+        raise RightsNotApproved(f"{provider} collector is disabled until its rights gate is recorded")
     if provider == "nbs" and os.environ.get("SFI_NBS_WRITTEN_REUSE_APPROVAL_REF", "").strip() == "":
-        raise RuntimeError("NBS collection requires the written reuse approval reference")
+        raise RightsNotApproved("NBS collection requires the written reuse approval reference")
     rights_reference = os.environ.get(
         "SFI_NBS_WRITTEN_REUSE_APPROVAL_REF" if provider == "nbs" else "SFI_COLLECTOR_RIGHTS_REFERENCE", ""
     ).strip()
     if not rights_reference:
-        raise RuntimeError("Record the source rights confirmation reference before collecting")
+        raise RightsNotApproved("Record the source rights confirmation reference before collecting")
     root = os.environ.get(root_key)
     if not root:
         raise RuntimeError(f"Configure the fixed allowlisted source URL in {root_key}")
-    defaults = {"cbn": "cbn.gov.ng", "nbs": "nigerianstat.gov.ng", "issuer_ir": "", "ngx": "ngxgroup.com"}[provider]
-    hosts = _csv_env(hosts_key, defaults)
+    hosts = _csv_env(hosts_key, default_hosts)
     if not hosts:
         raise RuntimeError(f"Configure a host allowlist in {hosts_key}")
 
+    writer = CollectorWriter()
+    # The database is the record of rights: check it before fetching anything.
+    if not writer.source_enabled(provider_id):
+        raise RightsNotApproved(f"{provider} collection rights are not approved in the database")
+
     discovered = discover_documents(root, hosts)
     store = PendingObjectStore()
-    writer = CollectorWriter()
     items: list[dict[str, object]] = []
     for uri, title, body, mime_type in discovered:
-        digest_doc = DiscoveredDocument(provider, dataset, title or "Untitled source document", uri, body, mime_type)
-        storage_path = writer.existing_document_path(provider, dataset, digest_doc.digest)
+        digest_doc = DiscoveredDocument(provider_id, dataset, title or "Untitled source document", uri, body, mime_type)
+        storage_path = writer.existing_document_path(provider_id, dataset, digest_doc.digest)
         if storage_path is None:
             storage_path = store.put(digest_doc.digest, body, mime_type)
         try:
@@ -67,9 +86,8 @@ def collect(provider: str, trigger: str) -> dict[str, object]:
             error_message = type(exc).__name__
         checks = document_checks(title, uri, body, mime_type)
         candidate = DiscoveredDocument(
-            provider_id=provider, dataset_id=dataset, title=title or "Untitled source document",
-            source_uri=uri, body=body, mime_type=mime_type,
-            kind="statistical_release" if provider in ("cbn", "nbs") else ("announcement" if provider == "ngx" else "other"),
+            provider_id=provider_id, dataset_id=dataset, title=title or "Untitled source document",
+            source_uri=uri, body=body, mime_type=mime_type, kind=kind,
             metadata={"rights_gate": "operator-confirmed", "rights_reference": rights_reference,
                       "extractor": "pypdf/csv", "extraction_status": extraction_status},
             quality_checks=checks,
@@ -77,7 +95,7 @@ def collect(provider: str, trigger: str) -> dict[str, object]:
         item = candidate.rpc_item(storage_path)
         item["extraction"] = {"output": extraction, "status": extraction_status, "error_message": error_message}
         items.append(item)
-    return writer.record(provider, dataset, items, trigger)
+    return writer.record(provider_id, dataset, items, trigger)
 
 
 def main() -> None:
@@ -87,13 +105,17 @@ def main() -> None:
     args = parser.parse_args()
     try:
         print(json.dumps(collect(args.provider, args.trigger)))
+    except RightsNotApproved as exc:
+        # A switched-off source writes nothing, not even a failed job (attack test #26).
+        print(f"{args.provider} skipped: {exc}", file=sys.stderr)
+        raise SystemExit(2) from None
     except Exception as exc:
         if args.provider in SERIES:
             print(f"{args.provider} collection failed: {type(exc).__name__}", file=sys.stderr)
             raise SystemExit(1) from None
-        dataset = SOURCES[args.provider][0]
+        provider_id, dataset = SOURCES[args.provider][0], SOURCES[args.provider][1]
         try:
-            CollectorWriter().record_failure(args.provider, dataset, args.trigger, type(exc).__name__)
+            CollectorWriter().record_failure(provider_id, dataset, args.trigger, type(exc).__name__)
         except Exception:
             pass
         print(f"collector failed: {type(exc).__name__}; details omitted from logs", file=sys.stderr)

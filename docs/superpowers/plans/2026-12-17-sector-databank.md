@@ -1,6 +1,6 @@
 # Samuel Vault — Sector Data Bank Plan
 
-> **Status:** approved to build (2026-12-18). Stages A–C built; Stage D in progress; Stage E not started.
+> **Status:** approved to build (2026-12-18). Stages A–E built in code (E on 2026-12-19). No collector runs until its per-source rights are recorded; storylines stay off until counsel, economist and provider gates clear.
 > **Branch:** `feat/sector-databank` (from main).
 > **Date:** 2026-12-17.
 
@@ -412,6 +412,19 @@ Each scraper follows the Phase 7 collector pattern exactly:
 - Per-source collection rights: who approves, what the licence terms require. Each is an independent decision.
 - Scraping frequency and scheduling mechanism.
 - Whether company IR scraper needs per-company opt-in or runs for all pilot companies.
+
+#### As built (2026-12-19)
+
+Migration `202612190001_vault_collectors.sql`, worker `cli.py` sources `opec` and `eia_reports`, tests `supabase/tests/sector-collectors.test.ts` and `workers/collectors/tests/test_sources.py`.
+
+- **Auto-tagger built.** Stage A specified it but shipped only the rules table and review queue. `apply_sector_rules` now runs inside `record_collector_batch` and, through `run_sector_auto_tagger`, after every document-desk upload. Source rules match the provider; keyword rules match whole words in the title and latest extraction. A sector already tagged on a document — including a rejected tag — is never re-proposed.
+- **Insert guard added.** Stage A guarded UPDATE/DELETE only, and `sfi_collector` held direct INSERT on the tag tables, so an approved tag could be inserted. New document tags (and system series tags) must now start pending, and the collector's direct INSERT is revoked.
+- **Rights switches.** `collector.<provider>.rights_approved` for cbn, nbs, issuer_ir, ngx, opec and eia, all default off. A batch needs the switch AND an active licence with `allows_collection`; the worker checks `collector_source_enabled` before fetching anything.
+- **Sources.** CBN, NBS and issuer IR already existed from Phase 7 (the plan's `cbn.py`/`nbs.py`/`company_ir.py` were not needed as separate files). New: OPEC reports (stored `licence_class = 'unverified'`, so they cannot display until OPEC confirms terms) and EIA reports (`public_official`).
+- **Plan correction — step 6.** The figure matcher does not run at collection time: Stage B refuses to extract figures from a document without an **approved** sector tag, and collected tags are pending. Figures are suggested after a person approves the tag.
+- **Scheduling** remains an open decision; runs are manual (`sfi-collect opec --trigger manual`).
+- **Switched-off sources write nothing.** A source whose rights gate is off exits with code 2 and records no failed ingestion job (attack test 26).
+- **Known gap — series tags.** There is no review function for `series_sector_tags`. System-made series tags must start pending, so series auto-tagging needs a `review_series_sector_tag` function before it is built. Today series tags are recorded by a privileged operator only.
 
 #### Rule 12
 

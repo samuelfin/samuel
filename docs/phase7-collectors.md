@@ -37,6 +37,21 @@ change the target host or collector settings. No source runs by default.
   (`SFI_NGX_DOCUMENT_DETECTION_APPROVED=1`). NGX/FMDQ market feeds and prices
   remain off pending licence and authorised-vendor approvals.
 
+- OPEC reports (Samuel Vault Stage E): OPEC publications are copyrighted and
+  reuse terms are unconfirmed. Set `SFI_OPEC_REUSE_APPROVED=1` only after OPEC
+  confirms terms in writing. Collected OPEC documents are stored as
+  `licence_class = 'unverified'` and cannot display.
+- EIA reports (Samuel Vault Stage E): `sfi-collect eia_reports` with
+  `EIA_REPORTS_ROOT_URL` and `SFI_EIA_REPORTS_APPROVED=1`. This is separate from
+  the `eia` statistical-series collector.
+
+Every document source also has a database switch,
+`collector.<provider>.rights_approved` in `platform_settings`, default off. The
+worker calls `collector_source_enabled` before it fetches anything, and
+`record_collector_batch` re-checks the switch and the collection licence. Each
+collected document runs through the Vault rule-based auto-tagger, which writes
+pending sector tags for Vault · Sector review.
+
 The CBN terms statement follows its [official legal disclaimer](https://www.cbn.gov.ng/Legal.html).
 NBS reuse restrictions are more limited, so the worker's NBS switch requires a
 written approval reference. For the separate World Bank and EIA statistical
