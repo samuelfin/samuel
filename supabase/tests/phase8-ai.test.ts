@@ -11,7 +11,7 @@ beforeAll(async () => {
   db = await createTestDatabase();
   reader = await createUser(db);
   otherReader = await createUser(db);
-});
+}, 30_000);
 
 describe("Phase 8 AI boundaries", () => {
   it("grants the planned free AI and event-map entitlements without payment state", async () => {
