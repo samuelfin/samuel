@@ -402,3 +402,7 @@ html:has(.pub) body{background:var(--pub-card)}
 .pub-header-actions .pub-terminal-cta{display:inline-flex;align-items:center;gap:6px;background:#fff;color:var(--pub-navy)!important;border-color:#fff;font-weight:700}
 .pub-header-actions .pub-terminal-cta:hover{background:#f1eee5}
 @media(max-width:640px){.pub-theme-toggle .theme-toggle-text{display:none}}
+
+/* A call to action inside a public card, e.g. a company profile linking to its figures. */
+.pub-card .pub-card-cta{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border-radius:4px;background:var(--pub-gold);color:var(--pub-navy);font-weight:700;text-decoration:none}
+.pub-card .pub-card-cta:hover{background:var(--pub-gold-hover)}
