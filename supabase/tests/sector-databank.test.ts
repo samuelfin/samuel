@@ -266,7 +266,7 @@ describe("Stage A — Sector taxonomy and auto-tagging", () => {
     it("can tag an economic series to a sector", async () => {
       const { rows } = await db.query<{ id: string }>(
         `insert into public.series_sector_tags (series_id, sector_id, tagged_by_system, tag_basis)
-         values ('cpi-headline-yoy', 'financial_services', 'rule_classifier', 'CPI is a banking indicator')
+         values ('cpi-headline-yoy', 'consumer_goods', 'rule_classifier', 'CPI tracks consumer prices')
          returning id`,
       );
       expect(rows).toHaveLength(1);

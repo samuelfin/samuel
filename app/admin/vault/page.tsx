@@ -6,6 +6,7 @@ import { VAULT_NAME } from "@/lib/brand";
 import { listSectorSummaries, listClassificationRules } from "@/lib/data/vault";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { runSectorBackfill } from "./sector-review/actions";
 
 export const metadata: Metadata = { title: "Samuel Vault" };
 
@@ -67,10 +68,12 @@ export default async function VaultLandingPage() {
                       <div className="review-row-main">
                         <strong>{s.name}</strong>
                         <p className="review-row-meta">
-                          {s.id.replace(/_/g, " ")}
+                          {s.approvedDocumentCount} document{s.approvedDocumentCount !== 1 ? "s" : ""}
                           {" · "}
-                          {s.approvedTagCount} approved tag{s.approvedTagCount !== 1 ? "s" : ""}
+                          {s.approvedSeriesCount} series approved
                           {s.pendingTagCount > 0 ? ` · ${s.pendingTagCount} pending` : ""}
+                          {" · "}
+                          <Link href={`/sectors/${s.id}`}>public page</Link>
                         </p>
                       </div>
                       <div className="review-row-actions">
@@ -91,7 +94,21 @@ export default async function VaultLandingPage() {
             <section className="admin-panel">
               <div className="admin-panel-heading">
                 <div><span>AUTOMATION</span><h2>Classification rules</h2></div>
-                <span className="admin-count">{rules.length} RULES</span>
+                <span className="admin-count">{rules.length + 1} RULES</span>
+              </div>
+              <form action={runSectorBackfill} className="review-decision-form">
+                <button type="submit" className="btn-approve">Run auto-tagger on all records</button>
+                <span className="review-row-meta">
+                  Proposes pending tags for every document and series. Rejected sectors are never re-proposed.
+                </span>
+              </form>
+              <div className="review-list">
+                <article className="review-row">
+                  <div className="review-row-main">
+                    <strong>filing company&apos;s sector</strong>
+                    <p className="review-row-meta">issuer rule · documents · built in</p>
+                  </div>
+                </article>
               </div>
               {rules.length === 0 ? (
                 <div className="provider-empty">
@@ -107,6 +124,8 @@ export default async function VaultLandingPage() {
                         <strong>{r.match_pattern}</strong>
                         <p className="review-row-meta">
                           {r.rule_type} rule · {r.sector_id.replace(/_/g, " ")}
+                          {" · "}
+                          {r.applies_to === "both" ? "documents and series" : r.applies_to}
                           {" · priority "}
                           {r.priority}
                           {!r.is_active ? " · INACTIVE" : ""}

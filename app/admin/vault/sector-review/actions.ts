@@ -21,7 +21,9 @@ export async function reviewSectorTag(formData: FormData) {
   // and only after requireStaffRole has verified the actor above.
   const admin = createAdminClient();
   if (!admin) throw new Error("Review storage is not configured.");
-  const { error } = await admin.rpc("review_sector_tag", {
+  const kind = formData.get("kind") === "series" ? "series" : "document";
+  const fn = kind === "series" ? "review_series_sector_tag" : "review_sector_tag";
+  const { error } = await admin.rpc(fn, {
     p_tag_id: tagId,
     p_actor: staff.userId,
     p_decision: decision,
@@ -30,6 +32,18 @@ export async function reviewSectorTag(formData: FormData) {
 
   if (error) throw new Error(error.message);
 
+  revalidatePath("/admin/vault");
+  revalidatePath("/admin/vault/sector-review");
+  revalidatePath("/sectors", "layout");
+}
+
+/** Re-run the rule-based taggers over every document and series (pending tags only). */
+export async function runSectorBackfill() {
+  const staff = await requireStaffRole(["analyst", "editor"]);
+  const admin = createAdminClient();
+  if (!admin) throw new Error("Review storage is not configured.");
+  const { error } = await admin.rpc("run_sector_backfill", { p_actor: staff.userId });
+  if (error) throw new Error(error.message);
   revalidatePath("/admin/vault");
   revalidatePath("/admin/vault/sector-review");
 }

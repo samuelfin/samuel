@@ -100,6 +100,7 @@ describe("migrations", () => {
       "202612180004_sector_storylines.sql",
       "202612190001_vault_collectors.sql",
       "202612200001_withdraw_approved_sector_tags.sql",
+      "202612200002_vault_backfill_and_series_review.sql",
     ]);
   });
 });
