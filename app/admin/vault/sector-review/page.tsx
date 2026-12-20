@@ -52,7 +52,17 @@ function TagRow({ item, decidable }: { item: SectorTagQueueItem; decidable: bool
             <button type="submit" name="decision" value="rejected" className="btn-reject">Reject</button>
           </form>
         ) : (
-          <span className="role-scope">{item.reviewStatus.toUpperCase()}</span>
+          <>
+            <span className="role-scope">{item.reviewStatus.toUpperCase()}</span>
+            {item.withdrawalReason ? <span className="review-row-meta">Reason: {item.withdrawalReason}</span> : null}
+            {item.reviewStatus === "approved" ? (
+              <form action={reviewSectorTag} className="review-decision-form">
+                <input type="hidden" name="tagId" value={item.id} />
+                <label>Withdrawal reason <input name="reason" required maxLength={500} /></label>
+                <button type="submit" name="decision" value="withdrawn" className="btn-reject">Withdraw</button>
+              </form>
+            ) : null}
+          </>
         )}
       </div>
     </article>

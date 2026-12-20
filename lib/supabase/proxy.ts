@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 /** Routes reachable without a session. Everything else redirects to sign-in. */
-const PUBLIC_PATHS = ["/login", "/signup", "/reset-password", "/auth/", "/companies", "/news", "/ipo", "/calendar", "/methodology", "/corrections", "/research", "/markets", "/economy", "/screeners", "/brief", "/enterprise", "/membership", "/intelligence-centre", "/api/public/snapshot"];
+const PUBLIC_PATHS = ["/login", "/signup", "/reset-password", "/auth/", "/companies", "/news", "/ipo", "/calendar", "/methodology", "/corrections", "/research", "/markets", "/economy", "/sectors", "/screeners", "/brief", "/enterprise", "/membership", "/intelligence-centre", "/api/public/snapshot"];
 
 function isPublicSitePath(pathname: string): boolean {
   return pathname === "/" || PUBLIC_PATHS.some((path) => path.endsWith("/") ? pathname.startsWith(path) : pathname === path || pathname.startsWith(`${path}/`));

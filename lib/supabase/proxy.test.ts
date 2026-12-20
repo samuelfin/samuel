@@ -37,6 +37,9 @@ describe("isPublicPath", () => {
     expect(isPublicPath("/companies/MTNN")).toBe(true);
     expect(isPublicPath("/markets")).toBe(true);
     expect(isPublicPath("/economy")).toBe(true);
+    expect(isPublicPath("/sectors")).toBe(true);
+    expect(isPublicPath("/sectors/oil_and_gas")).toBe(true);
+    expect(isPublicPath("/sectorsx")).toBe(false);
     expect(isPublicPath("/screeners")).toBe(true);
     expect(isPublicPath("/brief")).toBe(true);
     expect(isPublicPath("/enterprise")).toBe(true);

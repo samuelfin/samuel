@@ -30,7 +30,6 @@ export default async function SectorDetailPage({ params }: { params: Promise<{ s
             {sector.documents.map((d) => (
               <li key={d.id}>
                 <strong>{d.title}</strong>
-                <span className="text-muted"> — recorded {d.recordedAt.slice(0, 10)}</span>
               </li>
             ))}
           </ul>

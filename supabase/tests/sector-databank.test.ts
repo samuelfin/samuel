@@ -189,6 +189,38 @@ describe("Stage A — Sector taxonomy and auto-tagging", () => {
       expect(rows[0].reviewed_at).toBeTruthy();
     });
 
+    it("an approved tag can be withdrawn with a reason, and the approval is kept in the audit log", async () => {
+      const tag = await tagDocument(await createDocument(admin), "consumer_goods");
+      await db.query("select public.review_sector_tag($1, $2, 'approved', null)", [tag, analyst2]);
+      const blank = await expectSqlError(
+        db.query("select public.review_sector_tag($1, $2, 'withdrawn', ' ')", [tag, analyst]),
+      );
+      expect(blank.message).toMatch(/reason/i);
+      await db.query("select public.review_sector_tag($1, $2, 'withdrawn', 'Wrong sector')", [tag, analyst]);
+      const { rows } = await db.query<{ review_status: string; withdrawal_reason: string; reviewed_by: string }>(
+        "select review_status, withdrawal_reason, reviewed_by from public.document_sector_tags where id = $1",
+        [tag],
+      );
+      expect(rows[0]).toEqual({ review_status: "withdrawn", withdrawal_reason: "Wrong sector", reviewed_by: analyst });
+      const { rows: audit } = await db.query<{ approved_by: string; reason: string }>(
+        `select details->>'approved_by' as approved_by, details->>'reason' as reason
+           from public.audit_logs where action = 'vault.sector_tag.withdrawn' and details->>'tag_id' = $1`,
+        [tag],
+      );
+      expect(audit).toEqual([{ approved_by: analyst2, reason: "Wrong sector" }]);
+    });
+
+    it("approved and rejected tags cannot be decided again, and withdrawn is terminal", async () => {
+      const tag = await tagDocument(await createDocument(admin), "industrial_goods");
+      await db.query("select public.review_sector_tag($1, $2, 'approved', null)", [tag, analyst2]);
+      expect((await expectSqlError(db.query("select public.review_sector_tag($1, $2, 'rejected', null)", [tag, analyst]))).code).toBe("23514");
+      await db.query("select public.review_sector_tag($1, $2, 'withdrawn', 'Wrong sector')", [tag, analyst]);
+      expect((await expectSqlError(db.query("select public.review_sector_tag($1, $2, 'approved', null)", [tag, analyst]))).code).toBe("23514");
+      const rejected = await tagDocument(await createDocument(admin), "healthcare");
+      await db.query("select public.review_sector_tag($1, $2, 'rejected', null)", [rejected, analyst2]);
+      expect((await expectSqlError(db.query("select public.review_sector_tag($1, $2, 'withdrawn', 'x')", [rejected, analyst]))).code).toBe("23514");
+    });
+
     it("test 6: self-review blocked when two-person required", async () => {
       await db.query(
         "insert into public.platform_settings (key, value) values ('review.require_two_person', 'true'::jsonb) on conflict (key) do update set value = 'true'::jsonb",

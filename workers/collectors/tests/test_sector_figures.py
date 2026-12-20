@@ -118,6 +118,36 @@ class TestMatchFigures(unittest.TestCase):
         pages = [{"page": 1, "text": "Revenue  100,000\n"}]
         self.assertEqual(match_figures(pages, []), [])
 
+    def test_takes_current_period_not_prior_year_or_note(self) -> None:
+        pages = [{"page": 3, "text": (
+            "Interest income  5  1,234,567  1,100,200\n"
+            "Customer deposits  890,000  850,000\n"
+        )}]
+        results = {r.line_item: r.value_reported for r in match_figures(pages, BANK_ITEMS)}
+        self.assertEqual(results["interest_income"], 1234567)
+        self.assertEqual(results["customer_deposits"], 890000)
+
+    def test_years_in_the_label_line_are_not_values(self) -> None:
+        pages = [{"page": 1, "text": "Interest income for the year ended 31 December 2025\n"}]
+        self.assertEqual(match_figures(pages, BANK_ITEMS), [])
+        dated = [{"page": 1, "text": "Interest income (31 December 2025)  12,500  11,000\n"}]
+        self.assertEqual([r.value_reported for r in match_figures(dated, BANK_ITEMS)], [12500])
+
+    def test_label_must_start_the_line(self) -> None:
+        pages = [{"page": 1, "text": (
+            "Net interest income  9,000\n"
+            "Interest income  12,500\n"
+        )}]
+        results = {r.line_item: r.value_reported for r in match_figures(pages, BANK_ITEMS)}
+        self.assertEqual(results["net_interest_income"], 9000)
+        self.assertEqual(results["interest_income"], 12500)
+
+    def test_cost_of_revenue_is_not_revenue(self) -> None:
+        items = [LineItemSpec("revenue", "Revenue")]
+        pages = [{"page": 1, "text": "Cost of revenue  800\nRevenue  1,200\n"}]
+        results = match_figures(pages, items)
+        self.assertEqual([(r.line_item, r.value_reported) for r in results], [("revenue", 1200)])
+
     def test_confidence_is_bounded(self) -> None:
         pages = [{"page": 1, "text": "NPL ratio  3.5\n"}]
         results = match_figures(pages, BANK_ITEMS)

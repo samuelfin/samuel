@@ -99,6 +99,7 @@ describe("migrations", () => {
       "202612180003_fred_value_reviews.sql",
       "202612180004_sector_storylines.sql",
       "202612190001_vault_collectors.sql",
+      "202612200001_withdraw_approved_sector_tags.sql",
     ]);
   });
 });
