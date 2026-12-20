@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { safeCitationUrl } from "@/lib/ai/policy";
+import { PROVIDERS } from "@/lib/providers/registry";
 
 export interface PublicSector {
   id: string;
@@ -132,7 +133,9 @@ export async function getPublicSector(sectorId: string): Promise<SectorDetail | 
 
   const { data: sTags, error: stErr } = await db
     .from("series_sector_tags")
-    .select("series_id, economic_series(id,name,unit,frequency,provider_id,data_providers(name))")
+    // Anonymous readers may read these economic_series columns but not data_providers,
+    // so provider names come from the application registry.
+    .select("series_id, economic_series(id,name,unit,frequency,provider_id)")
     .eq("sector_id", sectorId)
     .eq("review_status", "approved");
   if (stErr) fail("sector series", stErr);
@@ -142,8 +145,8 @@ export async function getPublicSector(sectorId: string): Promise<SectorDetail | 
   for (const tag of sTags ?? []) {
     const s = tag.economic_series as unknown as {
       id: string; name: string; unit: string; frequency: string;
-      provider_id: string; data_providers: { name: string } | null;
-    };
+      provider_id: string;
+    } | null;
     if (!s || seenSeries.has(s.id)) continue;
     seenSeries.add(s.id);
     series.push({
@@ -151,7 +154,7 @@ export async function getPublicSector(sectorId: string): Promise<SectorDetail | 
       name: s.name,
       unit: s.unit,
       frequency: s.frequency,
-      providerName: s.data_providers?.name ?? s.provider_id,
+      providerName: (PROVIDERS as Record<string, { name: string } | undefined>)[s.provider_id]?.name ?? s.provider_id,
     });
   }
 
