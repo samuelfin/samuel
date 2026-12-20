@@ -32,6 +32,13 @@ export const SUPABASE_STUB = `
     email text,
     raw_user_meta_data jsonb not null default '{}'::jsonb
   );
+  create table auth.identities (
+    id text not null,
+    user_id uuid not null references auth.users (id) on delete cascade,
+    provider text not null,
+    created_at timestamptz not null default now(),
+    primary key (provider, id)
+  );
   create function auth.uid() returns uuid language sql stable as $$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
   $$;
@@ -99,14 +106,28 @@ export type StaffRole = "editor" | "analyst" | "fact_checker" | "publisher" | "f
 
 export async function createUser(
   db: PGlite,
-  opts: { admin?: boolean; staff?: StaffRole[] } = {},
+  opts: { admin?: boolean; staff?: StaffRole[]; email?: string } = {},
 ): Promise<string> {
   const id = randomUUID();
-  await db.query("insert into auth.users (id, email) values ($1, $2)", [id, `${id.slice(0, 8)}@example.test`]);
+  await db.query("insert into auth.users (id, email) values ($1, $2)", [id, opts.email ?? `${id.slice(0, 8)}@example.test`]);
   if (opts.admin) await db.query("insert into public.platform_admins (user_id, granted_by) values ($1, $1)", [id]);
   for (const role of opts.staff ?? []) {
     await db.query("insert into public.platform_staff (user_id, role, granted_by) values ($1, $2, $1)", [id, role]);
   }
+  return id;
+}
+
+export async function createSsoUser(
+  db: PGlite,
+  ssoProviderId: string,
+  email: string,
+  opts: { admin?: boolean; staff?: StaffRole[] } = {},
+): Promise<string> {
+  const id = await createUser(db, { ...opts, email });
+  await db.query(
+    "insert into auth.identities (id, user_id, provider) values ($1, $2, $3)",
+    [randomUUID(), id, `sso:${ssoProviderId}`],
+  );
   return id;
 }
 

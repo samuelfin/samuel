@@ -91,9 +91,13 @@ describe("migrations", () => {
       "202612160001_nigeria_energy.sql",
       "202612160002_api_offer_currency.sql",
       "202612160003_ai_evidence_dedup.sql",
+      "202612170001_sso_domain_mapping.sql",
       "202612170002_international_value_reviews.sql",
       "202612170003_sector_taxonomy_and_tags.sql",
-      "202612180001_sector_storylines.sql",
+      "202612180001_nigeria_consumption_corrections.sql",
+      "202612180002_fred_fedfunds.sql",
+      "202612180003_fred_value_reviews.sql",
+      "202612180004_sector_storylines.sql",
       "202612190001_vault_collectors.sql",
     ]);
   });

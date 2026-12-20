@@ -9,7 +9,7 @@ import { unavailable, type Unavailable } from "@/lib/market-data/types";
  * Status reflects docs/DATA_PROVIDER_ASSESSMENT.md (desk review, 17 Nov 2026).
  */
 
-export type ProviderId = "world_bank" | "eia" | "ngx" | "fmdq" | "cbn" | "nbs" | "dmo" | "sec" | "nuprc" | "opec" | "issuer_ir" | "sfi";
+export type ProviderId = "fred" | "world_bank" | "eia" | "ngx" | "fmdq" | "cbn" | "nbs" | "dmo" | "sec" | "nuprc" | "opec" | "issuer_ir" | "sfi";
 
 export type AccessModel = "licensed_api" | "official_publications" | "issuer_documents" | "internal";
 export type RightsStatus = "quote_required" | "terms_unconfirmed" | "per_document" | "owned" | "approved";
@@ -25,6 +25,7 @@ export interface ProviderInfo {
 }
 
 export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
+  fred: { id: "fred", name: "Federal Reserve Bank of St. Louis", shortName: "FRED", url: "https://fred.stlouisfed.org/", coverage: "US effective federal funds rate", access: "licensed_api", rights: "per_document" },
   world_bank: { id: "world_bank", name: "World Bank", shortName: "World Bank", url: "https://data.worldbank.org/", coverage: "Nigeria nominal GDP", access: "licensed_api", rights: "per_document" },
   eia: { id: "eia", name: "U.S. Energy Information Administration", shortName: "EIA", url: "https://www.eia.gov/", coverage: "US crude oil field production", access: "licensed_api", rights: "per_document" },
   ngx: { id: "ngx", name: "Nigerian Exchange Group", shortName: "NGX", url: "https://ngxgroup.com/exchange/data/", coverage: "Equities, indices, ETPs, listed debt", access: "licensed_api", rights: "quote_required" },
@@ -56,6 +57,7 @@ export const ACCESS_LABEL: Record<AccessModel, string> = {
 
 /** Datasets and the provider planned to serve each. */
 export const DATASETS = {
+  "fred.us_fedfunds": "fred",
   "equities.indices": "ngx",
   "equities.breadth": "ngx",
   "equities.activity": "ngx",

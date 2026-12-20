@@ -67,6 +67,7 @@ it("keeps undated value approvals private until staff verify them and rechecks d
 });
 
 for (const [provider, series, period] of [
+  ["fred", "fred-us-fedfunds", "2001-02"],
   ["world_bank", "wb-nga-gdp-usd", "2001"],
   ["eia", "eia-us-crude-production", "2001-02"],
   ["eia", "eia-nga-production", "2001-02"],
@@ -99,7 +100,7 @@ for (const [provider, series, period] of [
     expect(await role("anon",read)).toEqual([]);
     const first = (await role("service_role",queue)).rows[0].id;
     const valueOnly = () => role("service_role",()=>db.query("select approve_international_value($1,$2,'checked')",[analyst,first]));
-    if (!series.startsWith("eia-nga-")) await expectSqlError(valueOnly());
+    if (!series.startsWith("eia-nga-") && provider !== "fred") await expectSqlError(valueOnly());
     await expectSqlError(role("sfi_collector", () => review(first)));
     await expectSqlError(role("anon",queue));
     await expectSqlError(asUser(db,reader,()=>review(first)));
@@ -109,6 +110,24 @@ for (const [provider, series, period] of [
     await expectSqlError(role("service_role",()=>review(first)));
     await db.query("update public.data_licences set allows_display=true where id=$1",[licence]);
     if (series.startsWith("eia-nga-")) await valueOnly();
+    if (provider === "fred") {
+      const pendingHistory = () => role("anon",()=>db.query(
+        "select value,source_uri from undated_international_history($1)", [series]));
+      expect((await pendingHistory()).rows).toEqual([]);
+      expect((await role("service_role",()=>db.query(
+        "select can_review_value from international_review_desk where id=$1",[first]))).rows)
+        .toEqual([{can_review_value:true}]);
+      await expectSqlError(role("sfi_collector",()=>db.query(
+        "select approve_international_value($1,$2,'test')",[analyst,first])));
+      await valueOnly();
+      await expectSqlError(valueOnly());
+      expect((await pendingHistory()).rows).toEqual([{value:"1",source_uri:"https://fred.stlouisfed.org/series/FEDFUNDS"}]);
+      expect((await db.query("select provider_record_id,published_at from source_records where dataset_id='fred.us_fedfunds'")).rows)
+        .toEqual([{provider_record_id:"FEDFUNDS/2001-02-28",published_at:null}]);
+      await db.query("update data_licences set allows_display=false where id=$1",[licence]);
+      expect((await pendingHistory()).rows).toEqual([]);
+      await db.query("update data_licences set allows_display=true where id=$1",[licence]);
+    }
     await role("service_role",()=>review(first));
     await expectSqlError(review(first));
     expect(await role("anon",read)).toEqual([{value:"1"}]);
@@ -117,9 +136,33 @@ for (const [provider, series, period] of [
       const citation = await role("anon",()=>db.query<{source_uri:string}>("select source_uri from reader_economic_observations where series_id=$1",[series]));
       expect(citation.rows[0].source_uri).toContain("eia.gov/opendata/browser/international?countryRegionId=NGA&productId=" +
         (series === "eia-nga-production" ? "57&activityId=1&unit=TBPD&frequency=monthly" : "5&activityId=2&unit=TBPD&frequency=annual"));
+      if (series === "eia-nga-consumption") {
+        const fix = (await db.query<{id:string}>(`
+          insert into public.international_corrections(original_id,release_date,note,evidence)
+          select observation_id,'2002-03-01','Confirmed revision','https://www.eia.gov/test'
+          from public.international_reviews where candidate_id=$1 returning id`,[first])).rows[0].id;
+        const apply = (actor:string, target=series) => role("service_role",()=>db.query(
+          "select public.approve_international_corrections($1,$2,$3)",[actor,target,[fix]]));
+        await expectSqlError(apply(reader));
+        await expectSqlError(apply(analyst,"eia-nga-production"));
+        await apply(analyst);
+        await expectSqlError(apply(analyst));
+        expect((await role("anon",read))).toEqual([{value:"1"}]);
+      }
       await db.query("update public.data_licences set status='terminated' where id=$1",[licence]);
       expect(await role("anon",read)).toEqual([]);
       await expectSqlError(stage("5"));
+      return;
+    }
+    if (provider === "fred") {
+      expect((await role("anon",()=>db.query("select * from undated_international_history($1)",[series]))).rows).toEqual([]);
+      const history = () => db.query("select source_uri,value from reader_economic_observations where series_id=$1",[series]);
+      expect((await role("anon", history)).rows).toEqual([{source_uri:"https://fred.stlouisfed.org/series/FEDFUNDS",value:"1"}]);
+      await expectSqlError(stage("100"));
+      await expectSqlError(stage("1",{period:"2001"}));
+      await db.query("update data_licences set status='terminated' where id=$1",[licence]);
+      expect((await role("anon",history)).rows).toEqual([]);
+      await expectSqlError(stage("2"));
       return;
     }
     const fix = (await db.query<{id:string}>(`

@@ -9,6 +9,31 @@ import { AdminShell } from "@/components/admin/admin-shell";
 
 const path = "/admin/international";
 
+const revisionDate = "2026-12-03";
+const deskFields = "id,series_id,name,reported,unit,magnitude,period_start,period_end,retrieved_at,source_uri,value_reviewed_at,value_reason,can_review_value";
+
+async function confirmEiaDates(form: FormData) {
+  "use server";
+  const staff = await requireStaffRole(["analyst", "editor"]);
+  const admin = createAdminClient();
+  const ids = form.getAll("candidate").map(String);
+  if (!admin || form.get("decision") !== "confirm-eia" || !ids.length || ids.length > 16 ||
+      new Set(ids).size !== ids.length || ids.some(id => !/^[a-f0-9-]{36}$/i.test(id))) redirect(path + "?result=invalid");
+  const { data } = await admin.from("international_review_desk").select(deskFields).in("id", ids);
+  if (!data || data.length !== ids.length) redirect(path + "?result=correction-failed");
+  const verified = data.map(row => ({ row, reason: reviewDraft(row) }));
+  if (verified.some(({row, reason}) => !row.value_reviewed_at || !row.series_id.startsWith("eia-nga-") || !reason))
+    redirect(path + "?result=invalid");
+  // Each review is independently audited. A retry only shows outstanding records.
+  const results = await Promise.allSettled(verified.map(({row,reason}) => admin.rpc("review_international", {
+    p_actor: staff.userId, p_id: row.id, p_decision: "approve", p_release: revisionDate, p_reason: reason,
+  })));
+  revalidatePath(path);
+  revalidatePath("/economy");
+  revalidatePath("/terminal/economy");
+  redirect(path + (results.every(r => r.status === "fulfilled" && !r.value.error) ? "?result=corrected" : "?result=correction-failed"));
+}
+
 async function approveCorrections(form: FormData) {
   "use server";
   const staff = await requireStaffRole(["analyst", "editor"]);
@@ -60,9 +85,10 @@ export default async function InternationalDesk({ searchParams }: {
     .select("id,series_id,period_start,original_date,original_note,release_date,note,evidence")
     .order("period_start");
   const queue = await admin?.from("international_review_desk")
-    .select("id,series_id,name,reported,unit,magnitude,period_start,period_end,retrieved_at,source_uri,value_reviewed_at,value_reason,can_review_value")
+    .select(deskFields)
     .order("value_reviewed_at", { ascending: true, nullsFirst: true })
     .order("series_id").order("period_start", { ascending: false }).limit(100);
+  const confirmed = queue?.data?.filter(row => row.value_reviewed_at && row.series_id.startsWith("eia-nga-") && reviewDraft(row)) ?? [];
   return <AdminShell title="International data review">
     <div>
       <Link href="/admin/economic-calendar">← Economic calendar</Link>
@@ -79,20 +105,28 @@ export default async function InternationalDesk({ searchParams }: {
         {fixes.data.length > 0 && <p>The checkboxes select records only. Review each group and click its approval button to publish the corrections.</p>}
         <Link href="/economy">View Economy →</Link>
       </section>}
-      {["wb-nga-gdp-usd","eia-us-crude-production"].map(series => {
+      {confirmed.length > 0 && <form className="admin-panel" action={confirmEiaDates}>
+        <h2>EIA · Nigeria · {confirmed.length} confirmed revision dates</h2>
+        <p>EIA International confirmed by email on 18 December 2026 UTC that each selected value was last revised on 3 December 2026. The values and reporting periods stay unchanged.</p>
+        {confirmed.map(row => <p key={row.id}><label>
+          <input type="checkbox" name="candidate" value={row.id} defaultChecked /> {row.name} · {row.period_end} · {row.reported} thousand barrels/day
+        </label></p>)}
+        <button name="decision" value="confirm-eia">Confirm selected EIA dates · {revisionDate}</button>
+      </form>}
+      {["wb-nga-gdp-usd","eia-us-crude-production","eia-nga-consumption"].map(series => {
         const rows = fixes?.data?.filter(row => row.series_id === series);
         if (!rows?.length) return null;
-        const oil = series === "eia-us-crude-production";
+        const oil = series.startsWith("eia-");
         return <form className="admin-panel" key={series} action={approveCorrections}>
           <input type="hidden" name="series" value={series} />
-          <h2>{oil ? "EIA · US crude production" : "World Bank · Nigeria GDP"} — {rows.length} corrections</h2>
+          <h2>{series === "eia-nga-consumption" ? "EIA · Nigeria petroleum consumption" : oil ? "EIA · US crude production" : "World Bank · Nigeria GDP"} — {rows.length} corrections</h2>
           <p>Only the source date and review note change. Original approvals remain on record.
-            {oil ? " Dates identify the verified EIA series edition. Earlier revisions may have different dates." :
+            {series === "eia-nga-consumption" ? " The EIA email confirms the observation revision date." : oil ? " Dates identify the verified EIA series edition. Earlier revisions may have different dates." :
             " Dates identify announced WDI updates matching the archived values."}</p>
           {rows.map(row => <div className="review-row" key={row.id}>
             <div className="review-row-main">
               <label><input type="checkbox" name="correction" value={row.id} defaultChecked /> <strong>
-                {row.period_start.slice(0,oil ? 7 : 4)} · {row.original_date.slice(0,10)} → {row.release_date}
+                {row.period_start.slice(0,series === "eia-us-crude-production" ? 7 : 4)} · {row.original_date.slice(0,10)} → {row.release_date}
               </strong></label>
               <p style={{overflowWrap:"anywhere"}}>{row.note}</p>
               <details><summary>Previous note</summary><p>{row.original_note}</p></details>
@@ -122,7 +156,7 @@ export default async function InternationalDesk({ searchParams }: {
             </div>
             <form action={review} className="review-row-actions">
               <input type="hidden" name="candidate" value={row.id} />
-              <label>Source publication date <input required type="date" name="release" min={row.period_end} max={row.retrieved_at.slice(0,10)} /></label>
+              <label>Source publication date <input required type="date" name="release" defaultValue={confirmed.includes(row) ? revisionDate : undefined} min={row.period_end} max={row.retrieved_at.slice(0,10)} /></label>
               <label>Review reason <input required key={row.value_reviewed_at ?? "new"} name="reason" defaultValue={reviewDraft(row)} maxLength={500} /></label>
               <button name="decision" value="approve">{row.value_reviewed_at ? "Confirm publication date" : "Approve with source date"}</button>
               {row.can_review_value && <button name="decision" value="value-only" formNoValidate>Approve value · Period ending {row.period_end}</button>}

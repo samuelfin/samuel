@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
-import { createOrganisationAction, manageOrganisationMemberAction } from "./actions";
+import { createOrganisationAction, manageOrganisationMemberAction, addSsoDomainAction, verifySsoDomainAction, revokeSsoDomainAction } from "./actions";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -15,11 +15,19 @@ const messages: Record<string, { text: string; error?: boolean }> = {
   "change-failed": { text: "The membership change could not be saved.", error: true },
   "invalid-input": { text: "Check the organisation, account and role selections.", error: true },
   "missing-secret": { text: "Set the server-only Supabase secret to manage organisation access.", error: true },
+  "domain-added": { text: "SSO domain registered. It must be verified before auto-join is active." },
+  "domain-verified": { text: "SSO domain verified. Auto-join is now active for this domain." },
+  "domain-revoked": { text: "SSO domain revoked. Auto-join is disabled for this domain." },
+  "domain-add-failed": { text: "The SSO domain could not be added. It may already exist or be a public email domain.", error: true },
+  "verify-failed": { text: "Domain verification failed.", error: true },
+  "verify-two-person": { text: "Two-person review required: a different admin must verify this domain.", error: true },
+  "revoke-failed": { text: "Domain revocation failed.", error: true },
 };
 
 type AuthUser = { id: string; email?: string; created_at: string; email_confirmed_at?: string | null; user_metadata?: Record<string, unknown> };
 type Membership = { organisation_id: string; user_id: string; role: string; created_at: string };
 type Organisation = { id: string; name: string; created_at: string; created_by: string };
+type SsoDomain = { id: string; organisation_id: string; domain: string; sso_provider_id: string; default_role: string; verified: boolean; verified_at: string | null; self_verified: boolean; revoked_at: string | null; revocation_reason: string | null };
 
 function userName(user: AuthUser, names: Map<string, string>) {
   const metadataName = user.user_metadata?.full_name;
@@ -35,17 +43,19 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
     return <main className="admin-shell"><AdminSidebar /><section className="admin-main"><header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>Organisations</strong></div><ThemeToggle /></header><div className="admin-content"><div className="admin-title-row"><div><div className="admin-eyebrow">IDENTITY · TENANT ACCESS</div><h1>Organisations<span>.</span></h1></div></div><div className="admin-setup-callout"><span className="admin-info">i</span><div><strong>Server access is not configured.</strong><p>Set the server-only <code>SUPABASE_SECRET_KEY</code> to provision organisations and manage their rosters.</p></div></div></div></section></main>;
   }
 
-  const [{ data: organisationData, error: organisationError }, { data: memberData, error: memberError }, { data: usersData, error: usersError }, { data: profileData }] = await Promise.all([
+  const [{ data: organisationData, error: organisationError }, { data: memberData, error: memberError }, { data: usersData, error: usersError }, { data: profileData }, { data: domainData }] = await Promise.all([
     admin.from("organisations").select("id,name,created_at,created_by").order("created_at", { ascending: false }).limit(200),
     admin.from("organisation_members").select("organisation_id,user_id,role,created_at").order("created_at", { ascending: true }).limit(2000),
     admin.auth.admin.listUsers({ page: 1, perPage: 100 }),
     admin.from("profiles").select("id,full_name").limit(1000),
+    admin.from("organisation_sso_domains").select("id,organisation_id,domain,sso_provider_id,default_role,verified,verified_at,self_verified,revoked_at,revocation_reason").order("created_at", { ascending: false }).limit(500),
   ]);
   const organisations = (organisationData ?? []) as Organisation[];
   const memberships = (memberData ?? []) as Membership[];
   const users = (usersData?.users ?? []) as AuthUser[];
   const userById = new Map(users.map((user) => [user.id, user]));
   const profileNames = new Map((profileData ?? []).filter((profile) => profile.full_name).map((profile) => [profile.id, profile.full_name as string]));
+  const ssoDomains = (domainData ?? []) as SsoDomain[];
   const flash = status ? messages[status] : undefined;
 
   return (
@@ -99,6 +109,48 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
                   <label>Role<select name="role" defaultValue="viewer">{roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}</select></label>
                   <button className="invite-submit">Add member <span>→</span></button>
                 </form> : <p className="panel-note">All currently listed accounts are already on this roster.</p>}
+                <div className="organisation-sso-domains">
+                  <h3>SSO domains</h3>
+                  {ssoDomains.filter((d) => d.organisation_id === organisation.id).map((d) => (
+                    <div className="sso-domain-row" key={d.id}>
+                      <div className="sso-domain-info">
+                        <strong>{d.domain}</strong>
+                        <small>Provider: {d.sso_provider_id} · Role: {d.default_role}</small>
+                        <small>
+                          {d.revoked_at ? `Revoked: ${d.revocation_reason ?? "No reason"}` :
+                           d.verified ? `Verified${d.self_verified ? " (self)" : ""}` : "Unverified"}
+                        </small>
+                      </div>
+                      {!d.verified && !d.revoked_at && (
+                        <form action={verifySsoDomainAction} className="sso-domain-action-form">
+                          <input type="hidden" name="domainId" value={d.id} />
+                          <select name="method" required defaultValue="">
+                            <option value="" disabled>Method</option>
+                            <option value="dns_txt">DNS TXT</option>
+                            <option value="admin_attestation">Admin attestation</option>
+                            <option value="document_review">Document review</option>
+                          </select>
+                          <input name="evidence" required placeholder="Evidence" />
+                          <button className="role-action">Verify</button>
+                        </form>
+                      )}
+                      {!d.revoked_at && (
+                        <form action={revokeSsoDomainAction} className="sso-domain-action-form">
+                          <input type="hidden" name="domainId" value={d.id} />
+                          <input name="reason" required placeholder="Revocation reason" />
+                          <button className="role-action revoke">Revoke</button>
+                        </form>
+                      )}
+                    </div>
+                  ))}
+                  <form action={addSsoDomainAction} className="sso-domain-add-form">
+                    <input type="hidden" name="organisationId" value={organisation.id} />
+                    <label>Domain<input name="domain" required placeholder="corp.example.com" /></label>
+                    <label>SSO provider ID<input name="ssoProviderId" required placeholder="Provider UUID from Supabase" /></label>
+                    <label>Default role<select name="defaultRole" defaultValue="viewer"><option value="viewer">viewer</option><option value="analyst">analyst</option></select></label>
+                    <button className="invite-submit">Register SSO domain <span>→</span></button>
+                  </form>
+                </div>
               </section>;
             })}
             {organisations.length === 0 && !organisationError && <section className="admin-panel"><p className="table-empty">No institutional workspaces yet. Create the first one above when an organisation is ready to provision.</p></section>}

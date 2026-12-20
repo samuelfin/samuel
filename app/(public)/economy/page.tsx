@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { HEADLINE_INDICATOR_IDS, INDICATORS, NIGERIA_ENERGY, NIGERIA_WDI, unitLabel } from "@/lib/catalog/indicators";
+import { FEDFUNDS, HEADLINE_INDICATOR_IDS, INDICATORS, NIGERIA_ENERGY, NIGERIA_WDI, unitLabel } from "@/lib/catalog/indicators";
 import { listPublicIndicatorHistory, listPublicIndicators } from "@/lib/data/public";
 import { EconomicLineChart } from "@/components/public/economic-line-chart";
 import { SeriesHistory } from "@/components/public/series-history";
@@ -7,7 +7,7 @@ import styles from "@/components/public/series-history.module.css";
 
 export const metadata = { title: "Economy | SAMUEL", description: "Nigerian economic indicators and US oil production with reported figures and sources." };
 const featured = ["wb-nga-gdp-usd", "eia-us-crude-production"];
-const histories = [...featured, ...HEADLINE_INDICATOR_IDS, ...NIGERIA_WDI.map(d => d.id), ...NIGERIA_ENERGY.map(d => d.id)];
+const histories = [FEDFUNDS.id, ...featured, ...HEADLINE_INDICATOR_IDS, ...NIGERIA_WDI.map(d => d.id), ...NIGERIA_ENERGY.map(d => d.id)];
 
 export default async function EconomyPage() {
   const [latest, ...results] = await Promise.allSettled([
@@ -31,6 +31,11 @@ export default async function EconomyPage() {
       <p className="section-empty">Some observations are temporarily unavailable. Try again later.</p>}
     <section className={styles.grid} aria-label="Historical indicators">
       {featured.map(id => <SeriesHistory key={id} annual={id === "wb-nga-gdp-usd"} points={history.get(id) ?? []} />)}
+    </section>
+    <section aria-label="US interest rates">
+      <p className="section-eyebrow">US INTEREST RATES · FRED</p>
+      <p>This product uses the FRED® API but is not endorsed or certified by the Federal Reserve Bank of St. Louis.</p>
+      <SeriesHistory series={FEDFUNDS} annual={false} points={history.get(FEDFUNDS.id) ?? []} />
     </section>
     <section aria-label="Nigeria oil and petroleum">
       <p className="section-eyebrow">US EIA · NIGERIA</p>
@@ -63,7 +68,7 @@ export default async function EconomyPage() {
           <EconomicLineChart points={history.get(id) ?? []} title={INDICATORS.find(d => d.id === id)?.name ?? id} />
         </article>)}</div>
     </section>}
-    <div className="economy-grid">{INDICATORS.filter(d => d.source !== "eia" && d.source !== "world_bank").map(definition => {
+    <div className="economy-grid">{INDICATORS.filter(d => d.source !== "fred" && d.source !== "eia" && d.source !== "world_bank").map(definition => {
       const item = bySeries.get(definition.id);
       return <article className="economy-card" key={definition.id}>
         <div className="economy-card-top"><span>{definition.category}</span><span>{definition.frequency.replaceAll("_", " ")}</span></div>
