@@ -29,6 +29,40 @@ class InternationalTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(*args)
 
+    def test_added_wdi_series_signs_and_shares(self):
+        def check(name, code, value):
+            body = json.dumps([{"sourceid": "2", "pages": 1, "total": 1},
+                               [dict(WB, indicator={"id": code}, value=value)]]).encode()
+            return parse("world_bank", body, name)
+        for name, code in [("wb-nga-fdi", "BX.KLT.DINV.CD.WD"), ("wb-nga-deflator", "NY.GDP.DEFL.KD.ZG"),
+                           ("wb-nga-real-interest", "FR.INR.RINR")]:
+            self.assertEqual(check(name, code, "-3.5")[0]["value"], "-3.5")
+        self.assertEqual(check("wb-nga-fx-rate", "PA.NUS.FCRF", "1518.38")[0]["value"], "1518.38")
+        for args in [("wb-nga-reserves", "FI.RES.TOTL.CD", "-1"), ("wb-nga-urban", "SP.URB.TOTL.IN.ZS", "100.5"),
+                     ("wb-nga-oil-rents", "NY.GDP.PETR.RT.ZS", "-0.1"), ("wb-nga-lending-rate", "FR.INR.RINR", "5")]:
+            with self.assertRaises(ValueError):
+                check(*args)
+
+    @patch.dict(os.environ, {"SFI_WORLD_BANK_ENABLED": "1"})
+    @patch("sfi_collectors.international.fetch")
+    @patch("sfi_collectors.international.CollectorWriter")
+    def test_unlicensed_series_are_skipped_without_requests(self, writer, fetch):
+        from types import SimpleNamespace
+        from sfi_collectors.international import WDI
+        from sfi_collectors.writer import UnlicensedSeries
+
+        def licence(name):
+            if name != "wb-nga-gdp-usd":
+                raise UnlicensedSeries()
+            return "licence"
+        writer.return_value.series_licence.side_effect = licence
+        writer.return_value.stage_series.return_value = {"received": 1, "inserted": 1}
+        fetch.return_value = SimpleNamespace(body=json.dumps([{"sourceid": "2", "pages": 1, "total": 1}, [WB]]).encode())
+        result = collect("world_bank", "manual")
+        self.assertEqual(fetch.call_count, 1)
+        self.assertIn("NY.GDP.MKTP.CD", fetch.call_args.args[0])
+        self.assertEqual(len(result["unlicensed"]), len(WDI) - 1)
+
     def test_world_bank_identity_and_missing(self):
         def decode(*rows):
             body = json.dumps([{"sourceid": "2", "pages": 1, "total": len(rows)}, rows])

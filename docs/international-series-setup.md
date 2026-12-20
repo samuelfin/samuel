@@ -25,6 +25,27 @@ Migration `202612150004` adds five annual Nigeria series from WDI source 2. Each
 | Real GDP growth | NY.GDP.MKTP.KD.ZG | annual percent |
 | GDP per capita | NY.GDP.PCAP.CD | current US dollars per person |
 
+### Twelve more WDI series (20 December 2026)
+
+Migration `202612200003` adds twelve annual Nigeria series, each with its own dataset. They ship without licences, so `collection_licence` returns nothing and the World Bank job skips them before any request. An unlicensed series no longer fails the daily run; network, parse and database errors still do. The WDI metadata API (`/v2/sources/2/series/<code>/metadata`) gave `License_Type` CC BY-4.0 for all twelve on 20 December 2026. Record a separate `data_licences` row per dataset, as described below, before any value is staged.
+
+| Indicator | Source code | Reported unit | Sign |
+|---|---|---|---|
+| Oil rents | NY.GDP.PETR.RT.ZS | percent of GDP | ≥ 0, ≤ 100 |
+| Broad money | FM.LBL.BMNY.GD.ZS | percent of GDP | ≥ 0 |
+| Lending interest rate | FR.INR.LEND | percent | ≥ 0 |
+| Real interest rate | FR.INR.RINR | percent | may be negative |
+| Inflation, GDP deflator | NY.GDP.DEFL.KD.ZG | annual percent | may be negative |
+| Personal remittances received | BX.TRF.PWKR.CD.DT | current US dollars | ≥ 0 |
+| Foreign direct investment, net inflows | BX.KLT.DINV.CD.WD | current US dollars | may be negative |
+| Total reserves including gold | FI.RES.TOTL.CD | current US dollars | ≥ 0 |
+| Official exchange rate | PA.NUS.FCRF | naira per US dollar, period average | ≥ 0 |
+| Agriculture, value added | NV.AGR.TOTL.ZS | percent of GDP | ≥ 0, ≤ 100 |
+| Manufacturing, value added | NV.IND.MANF.ZS | percent of GDP | ≥ 0, ≤ 100 |
+| Urban population | SP.URB.TOTL.IN.ZS | percent of total | ≥ 0, ≤ 100 |
+
+The WDI exports and imports shares of GDP (NE.EXP.GNFS.ZS, NE.IMP.GNFS.ZS) returned only 1960 for Nigeria, and central government debt (GC.DOD.TOTL.GD.ZS) returned no values, so they are not added.
+
 ### SAMUEL database setup on 15 December 2026
 
 The owner confirmed project `hwvzpsgusxnbdgcffgcw` for this World Bank import only. This does not resolve the separate pilot seeding or production launch gates. The project lacked the Phase 7 collection flag and role. Only those two idempotent prerequisites and migration `202612150002` were applied. Do not infer that the earlier document worker or other intervening migrations are deployed.

@@ -8,7 +8,7 @@ from decimal import Decimal
 from urllib.parse import urlencode
 
 from .http import fetch
-from .writer import CollectorWriter
+from .writer import CollectorWriter, UnlicensedSeries
 
 SERIES = {"fred": "fred-us-fedfunds", "world_bank": "wb-nga-gdp-usd", "eia": "eia-us-crude-production"}
 WDI = {
@@ -18,7 +18,23 @@ WDI = {
     "wb-nga-inflation": ("FP.CPI.TOTL.ZG", "%"),
     "wb-nga-unemployment": ("SL.UEM.TOTL.ZS", "%"),
     "wb-nga-percapita": ("NY.GDP.PCAP.CD", "current US$"),
+    "wb-nga-oil-rents": ("NY.GDP.PETR.RT.ZS", "%"),
+    "wb-nga-broad-money": ("FM.LBL.BMNY.GD.ZS", "%"),
+    "wb-nga-lending-rate": ("FR.INR.LEND", "%"),
+    "wb-nga-real-interest": ("FR.INR.RINR", "%"),
+    "wb-nga-deflator": ("NY.GDP.DEFL.KD.ZG", "%"),
+    "wb-nga-remittances": ("BX.TRF.PWKR.CD.DT", "current US$"),
+    "wb-nga-fdi": ("BX.KLT.DINV.CD.WD", "current US$"),
+    "wb-nga-reserves": ("FI.RES.TOTL.CD", "current US$"),
+    "wb-nga-fx-rate": ("PA.NUS.FCRF", "LCU per US$"),
+    "wb-nga-agriculture": ("NV.AGR.TOTL.ZS", "%"),
+    "wb-nga-manufacturing": ("NV.IND.MANF.ZS", "%"),
+    "wb-nga-urban": ("SP.URB.TOTL.IN.ZS", "%"),
 }
+# Series whose reported value may be negative (rates of change and net flows).
+SIGNED = {"wb-nga-growth", "wb-nga-inflation", "wb-nga-real-interest", "wb-nga-deflator", "wb-nga-fdi"}
+# Shares that cannot exceed 100 percent.
+SHARES = {"wb-nga-unemployment", "wb-nga-urban", "wb-nga-agriculture", "wb-nga-manufacturing", "wb-nga-oil-rents"}
 WB = "https://api.worldbank.org/v2/country/NGA/indicator/{}?format=json&source=2&per_page=100"
 EIA = "https://api.eia.gov/v2/seriesid/PET.MCRFPUS2.M"
 NIGERIA = {
@@ -85,12 +101,12 @@ def parse(provider: str, body: bytes, series: str = "wb-nga-gdp-usd") -> list[di
             if row["value"] is None:
                 continue
         value = str(row["value"])
-        signed = provider == "world_bank" and series in ("wb-nga-growth", "wb-nga-inflation")
+        signed = provider == "world_bank" and series in SIGNED
         if not re.fullmatch((r"-?" if signed else "") + r"[0-9]{1,20}(\.[0-9]{1,18})?", value):
             raise ValueError("Invalid decimal")
         if provider == "world_bank" and (
             (series == "wb-nga-population" and not value.isdigit())
-            or (series == "wb-nga-unemployment" and Decimal(value) > 100)
+            or (series in SHARES and Decimal(value) > 100)
         ):
             raise ValueError("Invalid World Bank units")
         if end >= date.today() or period in seen:
@@ -134,18 +150,27 @@ def collect_series(provider: str, trigger: str) -> dict:
         raise RuntimeError("International collector disabled")
     writer = CollectorWriter()
     if provider == "world_bank":
-        results, failed = [], []
+        # A series without its own active licence is skipped before any request:
+        # adding a series in a migration does not make the daily job fail.
+        results, failed, unlicensed = [], [], []
         for name, (code, _) in WDI.items():
             try:
                 licence = writer.series_licence(name)
+            except UnlicensedSeries:
+                unlicensed.append(name)
+                continue
+            except Exception as exc:
+                failed.append((name, type(exc).__name__))
+                continue
+            try:
                 response = fetch(WB.format(code), frozenset({"api.worldbank.org"}), max_bytes=1048576, redirects=0)
                 results.append(writer.stage_series(name, licence, parse(provider, response.body, name), trigger))
             except Exception as exc:
                 failed.append((name, type(exc).__name__))
-        if failed:
-            raise RuntimeError(f"World Bank series failures {failed}")
+        if failed or not results:
+            raise RuntimeError(f"World Bank series failures {failed}, unlicensed {len(unlicensed)}")
         return {"series": results, "inserted": sum(item["inserted"] for item in results),
-                "received": sum(item["received"] for item in results)}
+                "received": sum(item["received"] for item in results), "unlicensed": unlicensed}
     if provider == "fred":
         licence = writer.series_licence(series)
         key = os.getenv("FRED_API_KEY", "").strip()

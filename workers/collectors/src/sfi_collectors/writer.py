@@ -5,6 +5,10 @@ import os
 from urllib.parse import parse_qs, urlsplit
 
 
+class UnlicensedSeries(RuntimeError):
+    """The series has no active collection licence: nothing may be fetched for it."""
+
+
 class CollectorWriter:
     def __init__(self, database_url: str | None = None) -> None:
         self.database_url = database_url or os.environ["COLLECTOR_DATABASE_URL"]
@@ -67,7 +71,7 @@ class CollectorWriter:
         with psycopg.connect(self.database_url, connect_timeout=10) as db:
             row = db.execute("select public.collection_licence(%s)", (series,)).fetchone()
             if not row or not row[0]:
-                raise RuntimeError("No active collection licence")
+                raise UnlicensedSeries("No active collection licence")
             return str(row[0])
 
     def stage_series(self, series: str, licence: str, rows: list[dict[str, str]], trigger: str) -> dict:

@@ -36,7 +36,10 @@ export function SeriesHistory({ points, annual, series }: {
   const percent = series?.unit === "percent";
   const fred = series?.source === "fred";
   const energy = series ? series.source === "eia" : !annual;
-  const divisor = energy ? 1000 : population ? 1e6 : series ? 1 : 1e9;
+  // Dollar aggregates (GDP, reserves, remittances, FDI) chart in billions; per-person stays in dollars.
+  const billions = !series || (series.unit === "USD" && series.id !== "wb-nga-percapita");
+  const fx = series?.unit === "NGN_per_USD";
+  const divisor = energy ? 1000 : population ? 1e6 : billions ? 1e9 : 1;
   const rows = points.map(p => {
     const year = Number(p.periodStart.slice(0, 4));
     const slot = annual ? year : year * 12 + Number(p.periodStart.slice(5, 7));
@@ -60,11 +63,11 @@ export function SeriesHistory({ points, annual, series }: {
   const labelled = new Set(pickAxisLabels(rows.map(r => x(r.slot)), rows.map(r => r.label)));
   const hit = Math.min(36, plotW / width);
   const colour = annual ? "var(--pub-series-annual)" : "var(--pub-series-monthly)";
-  const unit = energy ? "million barrels/day" : population ? "million people" : series ? "" : "billion";
+  const unit = energy ? "million barrels/day" : population ? "million people" : billions ? "billion" : fx ? "naira per US$" : "";
   const axis = energy ? "Million barrels per day" : population ? "Millions of people" :
-    percent ? "Percent" : series ? "Current US$ per person" : "Current US$ · billions";
-  const format = (v: number) => percent ? price.format(v) + "%" :
-    population || energy ? price.format(v) : "$" + v.toLocaleString("en-US",{ minimumFractionDigits:2, maximumFractionDigits:2 });
+    percent ? "Percent" : fx ? "Naira per US dollar" : billions ? "Current US$ · billions" : "Current US$ per person";
+  const format = (v: number) => percent ? price.format(v) + "%" : fx ? "₦" + price.format(v) :
+    population || energy ? price.format(v) : (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("en-US",{ minimumFractionDigits:2, maximumFractionDigits:2 });
   return <article className={styles.card}>
     <div className={styles.top}><span>{fred ? "FRED" : energy ? "US EIA" : "World Bank"} · Reported</span><span>{annual ? "Annual" : "Monthly"}</span></div>
     <h2>{title}</h2>
@@ -105,7 +108,7 @@ export function SeriesHistory({ points, annual, series }: {
     </svg></div>}
     <details className={styles.data}>
       <summary>Reported figures · {rows.length} periods</summary>
-      <table><thead><tr><th>Period</th><th>{population ? "People" : percent ? "%" : energy ? "Thousand bbl/day" : "Current US$"}</th><th>{fred ? "Source date" : energy ? "EIA edition" : "WDI release"}</th></tr></thead>
+      <table><thead><tr><th>Period</th><th>{population ? "People" : percent ? "%" : energy ? "Thousand bbl/day" : fx ? "Naira per US$" : "Current US$"}</th><th>{fred ? "Source date" : energy ? "EIA edition" : "WDI release"}</th></tr></thead>
         <tbody>{[...rows].reverse().map(p => <tr key={p.periodEnd}><td>{p.publishedAt ? p.label : <>Period ending {p.periodEnd}</>}</td>
           <td>{p.value.replace(/^\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g,","))}</td>
           <td>{!p.publishedAt || (!series && p.publishedAt.slice(0,10) === "2026-12-15" && !p.correctionReason)

@@ -213,3 +213,50 @@ it("isolates Nigeria licences and preserves negative growth and its source", asy
   await role("service_role",()=>db.query("select review_international($1,id,'approve','2002-03-01','test release') from international_queue where series_id='wb-nga-growth'",[analyst]));
   expect((await role("anon",query)).rows).toEqual([{value:"-1.2",source_uri:"https://data.worldbank.org/indicator/NY.GDP.MKTP.KD.ZG?locations=NG"}]);
 });
+
+it("collects nothing for the added WDI series until each has its own licence", async () => {
+  const stage = (series:string, licence:string, value:string) => role("sfi_collector",()=>db.query(
+    "select stage_international($1,$2,$3,'manual')",[series,licence,JSON.stringify([{period:"2003",value}])]));
+  // Shipped without licences: the collector cannot look one up or stage.
+  for (const series of ["wb-nga-fdi","wb-nga-reserves","wb-nga-fx-rate","wb-nga-urban"]) {
+    expect((await role("sfi_collector",()=>db.query<{l:string|null}>("select collection_licence($1) l",[series]))).rows[0].l).toBeNull();
+  }
+  const licence = async (dataset:string) => {
+    const id = (await db.query<{id:string}>(`insert into data_licences(provider_id,product,contract_ref,status,allows_display,allows_collection)
+      values('world_bank',$1,'test','active',true,true) returning id`,[dataset])).rows[0].id;
+    await db.query("update datasets set licence_id=$1,is_active=true where id=$2",[id,dataset]);
+    return id;
+  };
+  const fdi = await licence("world_bank.nga_fdi");
+  const reserves = await licence("world_bank.nga_reserves");
+  const urban = await licence("world_bank.nga_urban");
+  // One series' licence never covers another.
+  await expectSqlError(stage("wb-nga-fx-rate", fdi, "1"));
+  // Net inflows may be negative; stocks and shares may not.
+  await stage("wb-nga-fdi", fdi, "-738000000.5");
+  await expectSqlError(stage("wb-nga-reserves", reserves, "-1"));
+  await expectSqlError(stage("wb-nga-urban", urban, "100.1"));
+  await stage("wb-nga-urban", urban, "63.77");
+  const pending = await db.query<{series_id:string;source_uri:string}>(
+    "select series_id,source_uri from international_candidates where series_id in ('wb-nga-fdi','wb-nga-urban') order by series_id");
+  expect(pending.rows).toEqual([
+    {series_id:"wb-nga-fdi",source_uri:"https://data.worldbank.org/indicator/BX.KLT.DINV.CD.WD?locations=NG"},
+    {series_id:"wb-nga-urban",source_uri:"https://data.worldbank.org/indicator/SP.URB.TOTL.IN.ZS?locations=NG"},
+  ]);
+  // Staged values stay private until a person approves them with a release date.
+  const read = () => db.query("select value from reader_economic_observations where series_id='wb-nga-fdi'");
+  expect((await role("anon",read)).rows).toHaveLength(0);
+  await expectSqlError(role("service_role",()=>db.query(
+    "select review_international($1,id,'approve',null,'no date') from international_queue where series_id='wb-nga-fdi'",[analyst])));
+  await expectSqlError(role("service_role",()=>db.query(
+    "select review_international($1,id,'approve','2004-07-01','not staff') from international_queue where series_id='wb-nga-fdi'",[reader])));
+  await role("service_role",()=>db.query(
+    "select review_international($1,id,'approve','2004-07-01','checked against WDI') from international_queue where series_id='wb-nga-fdi'",[analyst]));
+  expect((await role("anon",read)).rows).toEqual([{value:"-738000000.5"}]);
+  const citation = await db.query<{provider_record_id:string}>(
+    "select provider_record_id from source_records where dataset_id='world_bank.nga_fdi'");
+  expect(citation.rows).toEqual([{provider_record_id:"NGA/BX.KLT.DINV.CD.WD/2003-12-31"}]);
+  // The collector has no direct write path.
+  await expectSqlError(role("sfi_collector",()=>db.query(
+    "insert into international_candidates(series_id,licence_id,period_start,period_end,reported,source_uri) values('wb-nga-fdi',$1,'2005-01-01','2005-12-31','1','x')",[fdi])));
+});
