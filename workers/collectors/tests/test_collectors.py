@@ -86,3 +86,43 @@ class CollectorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UserAgentTests(unittest.TestCase):
+    """Some provider firewalls refuse unfamiliar crawler names; callers may omit ours."""
+
+    def _sent_headers(self, **kwargs):
+        from sfi_collectors import http
+
+        captured = {}
+
+        class FakeResponse:
+            headers = type("H", (), {"get": staticmethod(lambda *_: None), "get_content_type": staticmethod(lambda: "application/json")})()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def geturl(self):
+                return "https://api.eia.gov/v2/x"
+
+            def read(self, _n):
+                return b"{}"
+
+        class FakeOpener:
+            def open(self, request, timeout):
+                captured.update({key.lower(): value for key, value in request.header_items()})
+                return FakeResponse()
+
+        with patch.object(http, "validate_url", side_effect=lambda url, hosts: url), \
+                patch.object(http, "build_opener", return_value=FakeOpener()):
+            http.fetch("https://api.eia.gov/v2/x", frozenset({"api.eia.gov"}), **kwargs)
+        return captured
+
+    def test_default_sends_collector_user_agent(self):
+        self.assertEqual(self._sent_headers().get("user-agent"), "SFI-Collector/0.1")
+
+    def test_none_leaves_user_agent_to_urllib(self):
+        self.assertNotIn("user-agent", self._sent_headers(user_agent=None))

@@ -200,8 +200,9 @@ def collect_series(provider: str, trigger: str) -> dict:
                 params.update({"frequency": frequency, "data[]": "value", "facets[productId][]": product,
                                "facets[activityId][]": activity, "facets[countryRegionId][]": "NGA",
                                "facets[unit][]": "TBPD"})
+            # EIA's firewall refuses the collector's own User-Agent; send urllib's default.
             response = fetch(endpoint + "?" + urlencode(params), frozenset({"api.eia.gov"}),
-                             max_bytes=1048576, redirects=0)
+                             max_bytes=1048576, redirects=0, user_agent=None)
             results.append(writer.stage_series(name, licence, parse(provider, response.body, name), trigger))
         except Exception as exc:
             failed.append((name, type(exc).__name__))

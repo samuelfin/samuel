@@ -120,6 +120,8 @@ class InternationalTests(unittest.TestCase):
         writer.return_value.stage_series.return_value = {"received":1,"inserted":1}
         collect("eia", "manual")
         self.assertEqual(fetch.call_args.kwargs["redirects"], 0)
+        # EIA's firewall answers 403 to the collector's own User-Agent (2026-12-21).
+        self.assertTrue(all(call.kwargs["user_agent"] is None for call in fetch.call_args_list))
         calls = writer.return_value.stage_series.call_args_list
         self.assertNotIn("private-sentinel", str(calls))
         self.assertEqual([call.args[0] for call in calls],

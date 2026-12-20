@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Change, DataTable, MetricTile, PageHeader, Panel, PanelGrid, StatusBadge, Unavailable } from "@/components/terminal/ui";
 import { getIndexQuotes, getMarketActivity, getMarketBreadth, getMovers, getSectorPerformance, type EquityQuote } from "@/lib/data/markets";
-import { getIndicatorRows } from "@/lib/data/economy";
+import { getIndicatorRows, getLiveDatasetIds } from "@/lib/data/economy";
 import { getAiAssistantStatus } from "@/lib/data/content";
 import { listWatchlists, type Watchlist } from "@/lib/data/watchlists";
 import { listPublishedAnnouncements } from "@/lib/data/announcements";
 import { HEADLINE_INDICATOR_IDS, unitLabel } from "@/lib/catalog/indicators";
 import { NGX_SECTORS } from "@/lib/catalog/markets";
-import { ACCESS_LABEL, DATASETS, PROVIDERS, RIGHTS_LABEL, isConnected, type DatasetId } from "@/lib/providers/registry";
+import { ACCESS_LABEL, DATASETS, PROVIDERS, RIGHTS_LABEL, type DatasetId } from "@/lib/providers/registry";
 import { EMPTY, formatAsOf, formatDecimal } from "@/lib/format";
 import type { DataResult } from "@/lib/market-data/types";
 import { unstable_rethrow } from "next/navigation";
@@ -36,7 +36,7 @@ function moverRows(result: DataResult<EquityQuote[]>) {
 }
 
 export default async function OverviewPage() {
-  const [indices, activity, breadth, gainers, losers, active, sectors, indicators, news, watchlists, ai] = await Promise.all([
+  const [indices, activity, breadth, gainers, losers, active, sectors, indicators, news, watchlists, ai, liveDatasets] = await Promise.all([
     getIndexQuotes(),
     getMarketActivity(),
     getMarketBreadth(),
@@ -58,6 +58,7 @@ export default async function OverviewPage() {
     }),
     listWatchlists().catch((error: unknown): Watchlist[] => { unstable_rethrow(error); return []; }),
     getAiAssistantStatus(),
+    getLiveDatasetIds().catch((error: unknown): ReadonlySet<string> => { unstable_rethrow(error); return new Set(); }),
   ]);
 
   const asi = indices.state === "ok" ? indices.data.find((q) => q.indexId === "ngx-asi") : undefined;
@@ -67,7 +68,8 @@ export default async function OverviewPage() {
 
   const providerRows = Object.values(PROVIDERS).map((p) => {
     const datasets = (Object.keys(DATASETS) as DatasetId[]).filter((d) => DATASETS[d] === p.id);
-    const connected = datasets.filter(isConnected).length;
+    // Live = at least one approved, displayable observation in the database.
+    const connected = datasets.filter((d) => liveDatasets.has(d)).length;
     return {
       key: p.id,
       cells: {
@@ -186,7 +188,7 @@ export default async function OverviewPage() {
               { key: "coverage", label: "Coverage" },
               { key: "access", label: "Access" },
               { key: "rights", label: "Rights" },
-              { key: "datasets", label: "Connected datasets", numeric: true },
+              { key: "datasets", label: "Datasets with approved data", numeric: true },
             ]}
             rows={providerRows}
           />

@@ -54,11 +54,20 @@ class _SafeRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _fetch_once(url: str, allowed_hosts: frozenset[str], max_bytes: int, timeout: float, redirects: int = 4) -> FetchResponse:
+DEFAULT_USER_AGENT = "SFI-Collector/0.1"
+
+
+def _fetch_once(url: str, allowed_hosts: frozenset[str], max_bytes: int, timeout: float, redirects: int = 4,
+                user_agent: str | None = DEFAULT_USER_AGENT) -> FetchResponse:
     validate_url(url, allowed_hosts)
     redirect = _SafeRedirect(allowed_hosts, redirects)
     opener: OpenerDirector = build_opener(ProxyHandler({}), redirect)
-    request = Request(url, headers={"User-Agent": "SFI-Collector/0.1", "Accept": "text/html,application/pdf,*/*;q=0.5"})
+    headers = {"Accept": "text/html,application/pdf,*/*;q=0.5"}
+    # None leaves urllib's own default User-Agent in place. Some providers' firewalls
+    # refuse unfamiliar crawler names (EIA answers 403 to "SFI-Collector/0.1").
+    if user_agent is not None:
+        headers["User-Agent"] = user_agent
+    request = Request(url, headers=headers)
     try:
         with opener.open(request, timeout=timeout) as response:
             final_url = validate_url(response.geturl(), allowed_hosts)
@@ -81,10 +90,11 @@ def _fetch_once(url: str, allowed_hosts: frozenset[str], max_bytes: int, timeout
 
 
 def fetch(url: str, allowed_hosts: frozenset[str], *, max_bytes: int = 52_428_800,
-          timeout: float = 20.0, redirects: int = 4) -> FetchResponse:
+          timeout: float = 20.0, redirects: int = 4,
+          user_agent: str | None = DEFAULT_USER_AGENT) -> FetchResponse:
     for attempt in range(4):
         try:
-            return _fetch_once(url, allowed_hosts, max_bytes, timeout, redirects)
+            return _fetch_once(url, allowed_hosts, max_bytes, timeout, redirects, user_agent)
         except FetchError as exc:
             if not exc.retryable or attempt == 3:
                 raise
