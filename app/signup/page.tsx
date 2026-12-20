@@ -10,7 +10,7 @@ export default async function SignupPage() {
   if (configured) {
     const supabase = await createClient();
     const { data } = await supabase.auth.getClaims();
-    if (data?.claims?.sub) redirect("/terminal");
+    if (data?.claims?.sub) redirect("/");
   }
   return <SignupForm configured={configured} />;
 }

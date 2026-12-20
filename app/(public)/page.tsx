@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { listPublicAnnouncements, listPublicCompanies, listPublicEditorial, listPublicIndicators } from "@/lib/data/public";
+import { listPublicAnnouncements, listPublicCompanies, listPublicEditorial, listPublicIndicatorHistory, listPublicIndicators } from "@/lib/data/public";
+import { NIGERIA_ENERGY, NIGERIA_WDI } from "@/lib/catalog/indicators";
+import { SeriesHistory } from "@/components/public/series-history";
+import chartStyles from "@/components/public/series-history.module.css";
 import { MarketIndicatorStrip } from "@/components/public/market-indicator-strip";
 import { MacroSnapshot } from "@/components/public/macro-snapshot";
 
@@ -13,10 +16,30 @@ function formatDate(value: string | null) {
   return new Date(value).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" });
 }
 
+/**
+ * Charts on the homepage: approved, display-cleared international series. Each
+ * card carries its own source credit, as the Economy page does. NGX prices stay
+ * off until a signed licence exists.
+ */
+const FX = NIGERIA_WDI.find((series) => series.id === "wb-nga-fx-rate")!;
+const INFLATION = NIGERIA_WDI.find((series) => series.id === "wb-nga-inflation")!;
+const OIL = NIGERIA_ENERGY.find((series) => series.id === "eia-nga-production")!;
+const HOME_CHARTS = [
+  { key: "wb-nga-gdp-usd", annual: true, series: undefined },
+  { key: FX.id, annual: true, series: FX },
+  { key: INFLATION.id, annual: true, series: INFLATION },
+  { key: OIL.id, annual: false, series: OIL },
+] as const;
+
 export default async function HomePage() {
-  const [companyResult, announcementResult, editorialResult, indicatorResult] = await Promise.allSettled([
+  const [companyResult, announcementResult, editorialResult, indicatorResult, ...chartResults] = await Promise.allSettled([
     listPublicCompanies(), listPublicAnnouncements(6), listPublicEditorial(4), listPublicIndicators(30),
+    ...HOME_CHARTS.map((chart) => listPublicIndicatorHistory(chart.key, 24)),
   ]);
+  const charts = HOME_CHARTS.map((chart, index) => {
+    const result = chartResults[index];
+    return { ...chart, points: result?.status === "fulfilled" ? result.value : [] };
+  });
   const companies = companyResult.status === "fulfilled" ? companyResult.value : null;
   const announcements = announcementResult.status === "fulfilled" ? announcementResult.value.filter((item) => item.status === "published") : null;
   const research = editorialResult.status === "fulfilled" ? editorialResult.value.filter((item) => item.status === "published") : null;
@@ -33,6 +56,13 @@ export default async function HomePage() {
           <p>Explore the business, financial disclosures, refining economics and implications for Nigeria’s capital market.</p>
           <Link className="dashboard-action" href="/intelligence-centre">Explore the intelligence centre →</Link>
         </article>
+
+        <section className="dashboard-panel home-charts" aria-label="Nigeria in charts">
+          <div className="panel-title"><h2>Nigeria in charts</h2><Link href="/economy">All indicators →</Link></div>
+          <div className={chartStyles.grid}>
+            {charts.map((chart) => <SeriesHistory key={chart.key} annual={chart.annual} series={chart.series} points={chart.points} />)}
+          </div>
+        </section>
 
         <section className="dashboard-panel">
           <div className="panel-title"><h2>NGX All-Share Index</h2><Link href="/markets">Market overview →</Link></div>

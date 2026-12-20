@@ -1,14 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth/session";
+import { requireTerminalUser } from "@/lib/auth/terminal-access";
 import { createClient } from "@/lib/supabase/server";
 import { issueApiKey } from "@/lib/api/data-api";
 
 export type KeyActionState = { error?: string; secret?: string; success?: string };
 
 export async function createKeyAction(_prev: KeyActionState, formData: FormData): Promise<KeyActionState> {
-  const user = await requireUser();
+  const user = await requireTerminalUser();
   if (user.mode !== "authenticated") return { error: "Sign in with Supabase to manage API keys." };
   const organisationId = String(formData.get("organisation_id") ?? "");
   const label = String(formData.get("label") ?? "").trim();
@@ -29,7 +29,7 @@ export async function createKeyAction(_prev: KeyActionState, formData: FormData)
 }
 
 export async function revokeKeyAction(formData: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireTerminalUser();
   if (user.mode !== "authenticated") throw new Error("Sign in to manage API keys.");
   const db = await createClient();
   const keyId = String(formData.get("key_id") ?? "");

@@ -1,10 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth/session";
+import { requireTerminalUser } from "@/lib/auth/terminal-access";
 import { createClient } from "@/lib/supabase/server";
 
 export async function saveReport(form: FormData) {
-  const user = await requireUser();
+  const user = await requireTerminalUser();
   if (user.mode !== "authenticated") throw new Error("Sign in to save reports.");
   const titleValue = form.get("title"); const pathValue = form.get("path");
   const title = typeof titleValue === "string" ? titleValue.trim() : "";
@@ -16,7 +16,7 @@ export async function saveReport(form: FormData) {
 }
 
 export async function removeSavedReport(form: FormData) {
-  const user = await requireUser(); if (user.mode !== "authenticated") throw new Error("Sign in to manage saved reports.");
+  const user = await requireTerminalUser(); if (user.mode !== "authenticated") throw new Error("Sign in to manage saved reports.");
   const id = form.get("reportId"); if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid saved report.");
   const db = await createClient(); const { error } = await db.from("saved_reports").delete().eq("id", id);
   if (error) throw new Error(error.message); revalidatePath("/terminal/reports");

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Notice, PageHeader, Panel, PanelGrid } from "@/components/terminal/ui";
-import { requireUser } from "@/lib/auth/session";
+import { requireTerminalUser } from "@/lib/auth/terminal-access";
 import { checkEntitlement } from "@/lib/entitlements/check";
 import { isAdminClientConfigured } from "@/lib/supabase/admin";
 import { AssistantForm } from "./assistant-form";
@@ -9,7 +9,7 @@ import { AssistantForm } from "./assistant-form";
 export const metadata: Metadata = { title: "AI Intelligence" };
 
 export default async function AiPage() {
-  const user = await requireUser();
+  const user = await requireTerminalUser();
   const entitled = user.mode === "authenticated" && await checkEntitlement("ai_assistant");
   const auditReady = isAdminClientConfigured();
   const enabled = entitled && auditReady;

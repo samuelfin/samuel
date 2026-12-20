@@ -17,7 +17,7 @@ export default function SignupForm({ configured }: { configured: boolean }) {
     try {
       const supabase = createClient();
       const { error } = await supabase.auth.signUp({
-        email, password, options: { data: { full_name: name.trim() }, emailRedirectTo: `${window.location.origin}/auth/callback?next=/terminal` },
+        email, password, options: { data: { full_name: name.trim() }, emailRedirectTo: `${window.location.origin}/auth/callback?next=/` },
       });
       if (error) throw error;
       setMessage("If registration is available for this address, check your email for a confirmation link.");

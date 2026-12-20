@@ -3,22 +3,20 @@
 import { useSyncExternalStore } from "react";
 import { THEME_COOKIE, THEME_COOKIE_MAX_AGE, parseTheme, type Theme } from "@/lib/theme";
 
-/** The theme on screen: the saved choice, or the system setting when nothing is saved. */
-function currentTheme(): Theme {
-  const saved = parseTheme(document.documentElement.dataset.theme);
-  if (saved) return saved;
-  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+/**
+ * The theme on screen: the saved choice, or the area's default when nothing is
+ * saved. The public site opens in light; the terminal and admin open in dark.
+ */
+function currentTheme(fallback: Theme): Theme {
+  return parseTheme(document.documentElement.dataset.theme) ?? fallback;
 }
 
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  const media = window.matchMedia("(prefers-color-scheme: light)");
-  media.addEventListener("change", listener);
   return () => {
     listeners.delete(listener);
-    media.removeEventListener("change", listener);
   };
 }
 
@@ -30,9 +28,9 @@ function setTheme(theme: Theme) {
 }
 
 /** Switches between light and dark on every screen; the choice is remembered. */
-export function ThemeToggle({ className = "theme-toggle" }: { className?: string }) {
-  // The server cannot know the system setting, so it renders a neutral button until mounted.
-  const theme = useSyncExternalStore<Theme | null>(subscribe, currentTheme, () => null);
+export function ThemeToggle({ className = "theme-toggle", fallback = "dark" }: { className?: string; fallback?: Theme }) {
+  // The saved cookie is read on the client, so the server renders a neutral button until mounted.
+  const theme = useSyncExternalStore<Theme | null>(subscribe, () => currentTheme(fallback), () => null);
   const next: Theme = theme === "light" ? "dark" : "light";
   const label = theme ? `Switch to ${next} mode` : "Switch colour mode";
 

@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth/session";
+import { requireTerminalUser } from "@/lib/auth/terminal-access";
 import { createClient } from "@/lib/supabase/server";
 import { ApiKeyDesk } from "./key-desk";
 
@@ -7,7 +7,7 @@ type ListedApiKey = { id: string; label: string; key_prefix: string; scopes: str
 export const dynamic = "force-dynamic";
 
 export default async function ApiKeysPage() {
-  const user = await requireUser();
+  const user = await requireTerminalUser();
   if (user.mode !== "authenticated") return <div className="page-wrap"><header className="page-heading"><div><p className="eyebrow">PHASE 9 · DATA API</p><h1>API access</h1></div></header><div className="surface-card"><p>Sign in with Supabase to manage organization API keys.</p></div></div>;
   const db = await createClient();
   const { data: memberships } = await db.from("organisation_members").select("organisation_id, role").eq("user_id", user.id);

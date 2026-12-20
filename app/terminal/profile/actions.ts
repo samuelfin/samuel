@@ -1,10 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth/session";
+import { requireTerminalUser } from "@/lib/auth/terminal-access";
 import { createClient } from "@/lib/supabase/server";
 
 export async function updateProfile(form: FormData) {
-  const user = await requireUser(); if (user.mode !== "authenticated") throw new Error("Sign in to update your profile.");
+  const user = await requireTerminalUser(); if (user.mode !== "authenticated") throw new Error("Sign in to update your profile.");
   const rawName = form.get("displayName"); const rawAvatar = form.get("avatarUrl");
   const displayName = typeof rawName === "string" ? rawName.trim() : "";
   const avatarUrl = typeof rawAvatar === "string" ? rawAvatar.trim() : "";

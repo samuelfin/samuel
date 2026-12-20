@@ -26,7 +26,7 @@
   --pub-series-annual:#096e68;
   --pub-series-monthly:#28569a;
 }
-/* Dark public theme: chosen explicitly, or by the system when no choice is saved.
+/* Dark public theme: chosen explicitly. The public site opens in light when no choice is saved.
    Navy bands stay navy; headings, cards and lines change. */
 :root[data-theme="dark"] .pub{
   color-scheme:dark;
@@ -36,17 +36,6 @@
   --pub-line:#2a2b30;--pub-line-light:#1f2024;--pub-surface:#18191c;--pub-card:#141518;
   --pub-heading:#f1f2f4;--pub-gold-text:#e0b96f;--pub-up:#3fb27f;--pub-down:#ef6a62;
   --pub-link:#8ab4f8;--pub-series-annual:#3fbfae;--pub-series-monthly:#6c9ef0;--pub-warn:#e3a33b;--blue:#8ab4f8;
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme]) .pub{
-    color-scheme:dark;
-    --pub-bg:#0e0f11;--pub-navy:#0f1d2e;--pub-navy-light:#18293d;
-    --pub-gold:#d1a963;--pub-gold-hover:#e4bf79;
-    --pub-text:#e9ebef;--pub-text-2:#b6bcc6;--pub-muted:#8d95a1;--pub-faint:#8a909a;
-    --pub-line:#2a2b30;--pub-line-light:#1f2024;--pub-surface:#18191c;--pub-card:#141518;
-    --pub-heading:#f1f2f4;--pub-gold-text:#e0b96f;--pub-up:#3fb27f;--pub-down:#ef6a62;
-    --pub-link:#8ab4f8;--pub-series-annual:#3fbfae;--pub-series-monthly:#6c9ef0;--pub-warn:#e3a33b;--blue:#8ab4f8;
-  }
 }
 .pub{background:var(--pub-bg);color:var(--pub-text);font-family:var(--sans);font-size:14px;min-height:100vh;position:relative;z-index:0}
 html:has(.pub){background:var(--pub-card)}
@@ -399,8 +388,7 @@ html:has(.pub) body{background:var(--pub-card)}
 /* Header: theme switch and the way into the terminal (2026-12-19). */
 .pub-theme-toggle{height:34px;border-color:rgba(255,255,255,.25);background:transparent;color:#dee6ee}
 .pub-theme-toggle:hover{color:#fff;border-color:#fff}
-.pub-header-actions .pub-terminal-cta{display:inline-flex;align-items:center;gap:6px;background:#fff;color:var(--pub-navy)!important;border-color:#fff;font-weight:700}
-.pub-header-actions .pub-terminal-cta:hover{background:#f1eee5}
+.pub-soon{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;background:var(--pub-gold);color:var(--pub-navy)}
 @media(max-width:640px){.pub-theme-toggle .theme-toggle-text{display:none}}
 
 /* A call to action inside a public card, e.g. a company profile linking to its figures. */

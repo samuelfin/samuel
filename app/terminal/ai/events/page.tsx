@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Notice, PageHeader, Panel } from "@/components/terminal/ui";
-import { requireUser } from "@/lib/auth/session";
+import { requireTerminalUser } from "@/lib/auth/terminal-access";
 import { checkEntitlement } from "@/lib/entitlements/check";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,7 +26,7 @@ interface EventImpactRow {
 }
 
 export default async function EventImpactPage() {
-  const user = await requireUser();
+  const user = await requireTerminalUser();
   const enabled = user.mode === "authenticated" && await checkEntitlement("event_impact_map");
   const db = enabled ? await createClient() : null;
   const { data, error } = db

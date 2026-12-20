@@ -1,10 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { requireUser } from "@/lib/auth/session";
+import { requireTerminalUser } from "@/lib/auth/terminal-access";
 import { createClient } from "@/lib/supabase/server";
 function field(form: FormData, key: string): string { const value = form.get(key); return typeof value === "string" ? value.trim() : ""; }
 function uuid(input: string): boolean { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input); }
-async function signedIn() { const user = await requireUser(); if (user.mode !== "authenticated") throw new Error("Sign in to manage alerts."); return user; }
+async function signedIn() { const user = await requireTerminalUser(); if (user.mode !== "authenticated") throw new Error("Sign in to manage alerts."); return user; }
 export async function createAlert(form: FormData) {
   const user = await signedIn(); const alertType = field(form, "alertType"); const targetId = field(form, "targetId");
   const conditionType = field(form, "conditionType"); const amount = field(form, "amount");

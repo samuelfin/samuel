@@ -2,7 +2,7 @@
 
 import { askAiAssistant } from "@/lib/ai/assistant";
 import type { AiAnswer } from "@/lib/ai/types";
-import { requireUser } from "@/lib/auth/session";
+import { requireTerminalUser } from "@/lib/auth/terminal-access";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -12,7 +12,7 @@ export interface AiActionState {
 }
 
 export async function submitAiFeedback(formData: FormData): Promise<void> {
-  const user = await requireUser();
+  const user = await requireTerminalUser();
   if (user.mode !== "authenticated") throw new Error("Sign in to send feedback.");
   const runId = formData.get("runId");
   const rating = formData.get("rating");
@@ -31,7 +31,7 @@ export async function submitAiFeedback(formData: FormData): Promise<void> {
 }
 
 export async function askAiAction(_previous: AiActionState, formData: FormData): Promise<AiActionState> {
-  const user = await requireUser();
+  const user = await requireTerminalUser();
   if (user.mode !== "authenticated") return { result: null, error: "Sign in to use the research assistant." };
   try {
     const result = await askAiAssistant(formData.get("question"));
