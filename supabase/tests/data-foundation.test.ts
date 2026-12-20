@@ -102,6 +102,7 @@ describe("migrations", () => {
       "202612200001_withdraw_approved_sector_tags.sql",
       "202612200002_vault_backfill_and_series_review.sql",
       "202612200003_nigeria_wdi_more.sql",
+      "202612200004_statement_verifications.sql",
     ]);
   });
 });

@@ -88,8 +88,9 @@ export function FinancialsPanel({
               ) : null}
               {statement.aiAssisted ? (
                 <p className="article-flagline">
-                  Some figures in this period were suggested by extraction software and verified by a
-                  person against the page.
+                  {statement.verifiedBy.kind === "ai_agent"
+                    ? `Some figures in this period were suggested by extraction software and checked against the page by an AI agent (${statement.verifiedBy.agentName}), then approved on the owner's instruction. No person has checked them yet.`
+                    : "Some figures in this period were suggested by extraction software and verified by a person against the page."}
                 </p>
               ) : null}
 

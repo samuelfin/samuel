@@ -505,6 +505,8 @@ export interface ReaderStatement {
   restatementKind: string | null;
   correctionReason: string | null;
   aiAssisted: boolean;
+  /** Who checked the figures against the filing; "person" unless recorded otherwise. */
+  verifiedBy: { kind: "person" } | { kind: "ai_agent"; agentName: string };
   sourceTitle: string | null;
   sourceUri: string | null;
   figures: ReaderFigure[];
@@ -530,7 +532,7 @@ export interface ReaderStatement {
 const READER_STATEMENT_COLUMNS =
   "id, statement_type, period_type, period_start, period_end, audited, consolidated, currency, " +
   "published_at, version, restatement_kind, correction_reason, ai_assisted, " +
-  "documents(title, source_uri), " +
+  "documents(title, source_uri), statement_verifications(verifier_kind, agent_name, created_at), " +
   "financial_statement_lines(line_item, value_reported, value_standardised, reported_magnitude, " +
   "source_page, as_restated, ai_assisted, note)";
 
@@ -549,6 +551,7 @@ interface ReaderStatementRow {
   correction_reason: string | null;
   ai_assisted: boolean;
   documents: { title: string; source_uri: string | null } | null;
+  statement_verifications: Array<{ verifier_kind: "person" | "ai_agent"; agent_name: string | null; created_at: string }> | null;
   financial_statement_lines: Array<{
     line_item: string;
     value_reported: number | string | null;
@@ -559,6 +562,15 @@ interface ReaderStatementRow {
     ai_assisted: boolean;
     note: string | null;
   }> | null;
+}
+
+/** The most recent verification record wins; none means the desk's person review. */
+function latestVerifier(records: ReaderStatementRow["statement_verifications"]): ReaderStatement["verifiedBy"] {
+  const latest = [...(records ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  if (latest?.verifier_kind === "ai_agent" && latest.agent_name) {
+    return { kind: "ai_agent", agentName: latest.agent_name };
+  }
+  return { kind: "person" };
 }
 
 export async function listFinancialsForCompany(companyId: string, limit = 40): Promise<ReaderStatement[]> {
@@ -613,6 +625,7 @@ export async function listFinancialsForCompany(companyId: string, limit = 40): P
       restatementKind: row.restatement_kind,
       correctionReason: row.correction_reason,
       aiAssisted: row.ai_assisted,
+      verifiedBy: latestVerifier(row.statement_verifications),
       sourceTitle: row.documents?.title ?? null,
       sourceUri: row.documents?.source_uri ?? null,
       figures,
