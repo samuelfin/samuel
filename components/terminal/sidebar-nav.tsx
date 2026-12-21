@@ -7,11 +7,20 @@ import type { ReactNode } from "react";
 import { useShell } from "./shell-context";
 import { ModuleIcon } from "./module-icon";
 
-export function SidebarNav({ showAdmin, brand, footer }: { showAdmin: boolean; brand?: ReactNode; footer?: ReactNode }) {
+export function SidebarNav({ showAdmin, showDataDesks, brand, footer }: { showAdmin: boolean; showDataDesks: boolean; brand?: ReactNode; footer?: ReactNode }) {
   const pathname = usePathname();
   const active = moduleForPath(pathname);
   const { navOpen, setNavOpen } = useShell();
   const close = () => setNavOpen(false);
+  const adminLink = showAdmin && (
+    <li>
+      <Link href="/admin" className="nav-link" onClick={close}>
+        <ModuleIcon code="ADM" />
+        <span className="nav-label">Administration</span>
+        <span className="nav-code">ADM</span>
+      </Link>
+    </li>
+  );
 
   return (
     <>
@@ -24,6 +33,26 @@ export function SidebarNav({ showAdmin, brand, footer }: { showAdmin: boolean; b
         }}
       >
         {brand && <div className="term-side-brand">{brand}</div>}
+        {(showAdmin || showDataDesks) && (
+          <div className="nav-group mobile-staff">
+            <div className="nav-group-label">SFI</div>
+            <ul>
+              {adminLink}
+              <li>
+                <Link href="/admin/vault" className="nav-link" onClick={close}>
+                  <ModuleIcon code="VAULT" />
+                  <span className="nav-label">Samuel Vault</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/admin/international" className="nav-link" onClick={close}>
+                  <ModuleIcon code="ECO" />
+                  <span className="nav-label">International Data</span>
+                </Link>
+              </li>
+            </ul>
+          </div>
+        )}
         {MODULE_GROUPS.map((group) => (
           <div className="nav-group" key={group}>
             <div className="nav-group-label">{group}</div>
@@ -50,17 +79,9 @@ export function SidebarNav({ showAdmin, brand, footer }: { showAdmin: boolean; b
           </div>
         ))}
         {showAdmin && (
-          <div className="nav-group">
+          <div className="nav-group desktop-admin">
             <div className="nav-group-label">SFI</div>
-            <ul>
-              <li>
-                <Link href="/admin" className="nav-link" onClick={close}>
-                  <ModuleIcon code="ADM" />
-                  <span className="nav-label">Administration</span>
-                  <span className="nav-code">ADM</span>
-                </Link>
-              </li>
-            </ul>
+            <ul>{adminLink}</ul>
           </div>
         )}
         {footer && <div className="term-side-foot">{footer}</div>}

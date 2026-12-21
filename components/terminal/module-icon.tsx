@@ -16,6 +16,7 @@ const PATHS: Record<string, string> = {
   ALRT: "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0",
   RPT: "M12 4v11M7 10l5 5 5-5M5 20h14",
   API: "M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14",
+  VAULT: "M4 7h16v13H4zM4 7l2-3h12l2 3M10 12h4",
   ADM: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4",
 };
 

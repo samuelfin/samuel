@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { signOut } from "@/app/auth/actions";
+import { getStaffRoles } from "@/lib/auth/staff";
 import type { SessionUser } from "@/lib/auth/session";
 import { connectedDatasetCount } from "@/lib/providers/registry";
 import { listCompanySearchEntries } from "@/lib/data/companies";
@@ -15,6 +16,8 @@ import { MarketSession } from "./market-session";
 export async function TerminalShell({ user, tier, children }: { user: SessionUser; tier: string; children: ReactNode }) {
   const feeds = connectedDatasetCount();
   const isPreview = user.mode === "local_preview";
+
+  const roles = isPreview || user.isPlatformAdmin ? [] : await getStaffRoles();
 
   // The approved companies, with the names and tickers they used to carry, so
   // the command bar can find a company by any of them. Loaded once per page
@@ -37,6 +40,7 @@ export async function TerminalShell({ user, tier, children }: { user: SessionUse
         <a className="skip-link" href="#main">Skip to content</a>
         <SidebarNav
           showAdmin={user.isPlatformAdmin && !isPreview}
+          showDataDesks={roles.includes("analyst") || roles.includes("editor")}
           brand={
             <Link href="/terminal" className="term-brand" aria-label="Samuel Terminal — Overview">
               <span className="term-mark" aria-hidden="true">S</span>

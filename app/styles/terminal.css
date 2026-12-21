@@ -159,7 +159,8 @@
   background: var(--sidebar);
   border-right: 1px solid var(--line);
 }
-.nav-group + .nav-group { margin-top: 14px; }
+.term-nav .mobile-staff { display: none; }
+.nav-group:not(.mobile-staff) + .nav-group { margin-top: 14px; }
 .nav-group-label {
   padding: 0 10px 6px;
   font: 600 11px var(--sans);
@@ -607,6 +608,9 @@
     transition: transform 160ms ease;
     box-shadow: 12px 0 32px var(--shadow);
   }
+  .term-nav .desktop-admin { display: none; }
+  .term-nav .mobile-staff { display: block; margin-bottom: 14px; }
+  .term-nav .mobile-staff .nav-link { min-height: 44px; }
   .term-nav.is-open { transform: translateX(0); }
   .term-scrim { display: block; position: fixed; inset: 0; z-index: 30; border: 0; background: rgba(0, 0, 0, 0.45); }
   .term-user-id, .term-status-wide, .theme-toggle-text { display: none; }
