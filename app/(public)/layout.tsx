@@ -1,15 +1,14 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { MainNav } from "@/components/public/main-nav";
-import { ThemeToggle } from "@/components/theme-toggle";
 import "../styles/public.css";
 
-export const metadata = { robots: { index: true, follow: true } };
+export const metadata = { title: { default: "Samuel Financial Intelligence", template: "%s" }, robots: { index: true, follow: true } };
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
   return <div className="pub">
     <header className="pub-header"><div className="pub-header-inner">
-      <div className="pub-topbar"><Link href="/" className="pub-brand" aria-label="Samuel Financial Intelligence home"><span className="pub-brand-name"><strong>SAMUEL<span aria-hidden="true">.</span></strong><small>FINANCIAL INTELLIGENCE</small></span></Link><div className="pub-header-actions"><ThemeToggle className="theme-toggle pub-theme-toggle" fallback="light" /><Link href="/membership" className="pub-enterprise-link pub-membership">Membership <span className="pub-soon">Coming soon</span></Link><Link href="/enterprise" className="pub-enterprise-link pub-enterprise-cta">Enterprise</Link></div></div>
+      <div className="pub-topbar"><Link href="/" className="pub-brand" aria-label="Samuel Financial Intelligence home"><span className="pub-brand-name"><strong>SAMUEL<span aria-hidden="true">.</span></strong><small>FINANCIAL INTELLIGENCE</small></span></Link><div className="pub-header-actions"><Link href="/membership" className="pub-enterprise-link pub-membership">Membership <span className="pub-soon">Coming soon</span></Link><Link href="/enterprise" className="pub-enterprise-link pub-enterprise-cta">Enterprise</Link></div></div>
       <MainNav />
     </div></header>
     <main className="pub-main">{children}</main>

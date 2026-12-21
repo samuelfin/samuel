@@ -1,8 +1,30 @@
-import { listPublicAnnouncements } from "@/lib/data/public";
+import { listPublicAnnouncements, listPublicEditorial } from "@/lib/data/public";
+import { newsFeed } from "@/lib/data/news-feed";
+import { NewsStrip } from "@/components/public/news-strip";
 
 export const metadata = { title: "News | Samuel Financial Intelligence" };
 
 export default async function PublicNewsPage() {
-  const items = await listPublicAnnouncements();
-  return <section className="pub-card"><p className="pub-hero-eyebrow">SFI NEWS</p><h1>Announcements</h1>{items.length ? <ul>{items.map((item) => <li key={item.id}><h2><a href={item.sourceUri} rel="noopener noreferrer">{item.headline}</a></h2><p>{item.companyName ?? "Market-wide"} · {new Date(item.announcedAt).toLocaleDateString("en-NG")}</p>{item.summary && <p>{item.summary}</p>}{item.status === "withdrawn" && <p>Withdrawn: {item.withdrawalReason}</p>}{item.correctionReason && <p>Correction: {item.correctionReason}</p>}</li>)}</ul> : <p>No published announcements yet.</p>}</section>;
+  const [announcements, articles] = await Promise.all([
+    listPublicAnnouncements().catch(() => null), listPublicEditorial().catch(() => null),
+  ]);
+  const stories = newsFeed(announcements ?? [], articles ?? []);
+  return <section className="section-page">
+    <header className="section-hero"><p className="section-eyebrow">SFI NEWS</p>
+      <h1>News &amp; analysis</h1><p>Company disclosures and reporting from Samuel Financial Intelligence.</p>
+    </header>
+    <NewsStrip stories={stories.slice(0, 12)} />
+    {(!announcements || !articles) && <p>Some stories are temporarily unavailable.</p>}
+    <div className="section-card section-wide">
+      {stories.map(story => <article className="news-entry" key={story.title}>
+        <p className="section-eyebrow">{story.label} · {story.date && new Date(story.date).toLocaleDateString("en-NG", { timeZone: "Africa/Lagos" })}</p>
+        <h2><a href={story.href} rel="noreferrer">{story.title}{story.external && " ↗"}</a></h2>
+        {story.summary && <p>{story.summary}</p>}
+      </article>)}
+      {!stories.length && announcements && articles && <p>No published stories yet.</p>}
+      {announcements?.map(item => (item.status === "withdrawn" || item.correctionReason) &&
+        <p key={item.id}>{item.headline} — {item.status === "withdrawn" ? "Withdrawn · " + item.withdrawalReason : "Correction · " + item.correctionReason}</p>)}
+      <a href="/corrections">Corrections and withdrawals →</a>
+    </div>
+  </section>;
 }

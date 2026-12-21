@@ -5,13 +5,15 @@ import { usePathname } from "next/navigation";
 
 const links = [
   ["Home", "/"],
+  ["News", "/news"],
   ["Markets", "/markets"],
   ["Companies", "/companies"],
   ["Economy", "/economy"],
   ["Research", "/research"],
   ["Screeners", "/screeners"],
   ["Brief", "/brief"],
-  ["Enterprise", "/enterprise"],
+  ["Sectors", "/sectors"],
+  ["IPO Centre", "/ipo"],
 ] as const;
 
 export function MainNav() {

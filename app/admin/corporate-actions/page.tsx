@@ -10,7 +10,6 @@ import {
   listInstrumentsForDesk,
 } from "@/lib/data/corporate-actions-desk";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Corporate actions" };
 
@@ -57,7 +56,7 @@ export default async function CorporateActionsDeskPage({
               <button>Sign out</button>
             </form>
           </div>
-        <ThemeToggle /></header>
+        </header>
 
         <div className="admin-content">
           <div className="admin-title-row">

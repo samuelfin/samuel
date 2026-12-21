@@ -6,7 +6,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requestStoryline } from "./actions";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Vault · Storylines" };
 
@@ -70,7 +69,7 @@ export default async function VaultStorylinesPage({
             <span>{staff.name}</span>
             <form action={signOut}><button>Sign out</button></form>
           </div>
-        <ThemeToggle /></header>
+        </header>
 
         <div className="admin-content">
           <div className="admin-title-row">

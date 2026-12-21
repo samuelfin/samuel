@@ -30,7 +30,6 @@ import { listMetricDefinitions } from "@/lib/data/metrics";
 import { STATEMENT_TYPES, type StatementType } from "@/lib/financials/validation";
 import { availableExtractors } from "@/lib/adapters/extraction";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Figures" };
 
@@ -140,7 +139,7 @@ export default async function FiguresDeskPage({
               <button>Sign out</button>
             </form>
           </div>
-        <ThemeToggle /></header>
+        </header>
 
         <div className="admin-content">
           <div className="admin-title-row">

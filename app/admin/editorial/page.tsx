@@ -7,7 +7,6 @@ import { EDITORIAL_KIND_LABELS } from "@/lib/editorial/validation";
 import { listAllEditorial, listCitableSources, listCitationsFor } from "@/lib/data/editorial";
 import { listApprovedCompanies } from "@/lib/data/companies";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Editorial" };
 
@@ -53,7 +52,7 @@ export default async function EditorialDeskPage({
             <span>{staff.name}</span>
             <form action={signOut}><button>Sign out</button></form>
           </div>
-        <ThemeToggle /></header>
+        </header>
 
         <div className="admin-content">
           <div className="admin-title-row">

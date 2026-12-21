@@ -4,7 +4,6 @@ import { createClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { connectedDatasetCount } from "@/lib/providers/registry";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 export default async function AdminPage() {
   const actor = await requirePlatformAdmin();
@@ -22,7 +21,7 @@ export default async function AdminPage() {
     <main className="admin-shell">
       <AdminSidebar />
       <section className="admin-main">
-        <header className="admin-topbar"><div><span>Samuel Terminal</span><b>/</b><strong>Administration</strong></div><div className="admin-user"><span className="admin-avatar">{displayName.slice(0, 1).toUpperCase()}</span><span>{displayName}</span><form action={signOut}><button>Sign out</button></form></div><ThemeToggle /></header>
+        <header className="admin-topbar"><div><span>Samuel Terminal</span><b>/</b><strong>Administration</strong></div><div className="admin-user"><span className="admin-avatar">{displayName.slice(0, 1).toUpperCase()}</span><span>{displayName}</span><form action={signOut}><button>Sign out</button></form></div></header>
         <div className="admin-content">
           <div className="admin-title-row"><div><div className="admin-eyebrow">PLATFORM OPERATIONS · SFI</div><h1>Administration<span>.</span></h1><p>Manage access, source readiness and platform controls.</p></div><span className="admin-role-pill">PLATFORM ADMIN</span></div>
           <div className="admin-setup-callout"><span className="admin-info">i</span><div><strong>Supabase access control is active for this workspace.</strong><p>Invite teammates and manage platform access. Market data remains unavailable until provider terms and credentials are configured.</p></div><Link href="/admin/users">Manage users <span>→</span></Link><Link href="/admin/organisations">Organisations <span>→</span></Link></div>

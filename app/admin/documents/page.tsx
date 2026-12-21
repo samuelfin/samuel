@@ -5,7 +5,6 @@ import { requireStaffRole } from "@/lib/auth/staff";
 import { listRecentlyReviewed, listReviewQueue, type ReviewQueueItem } from "@/lib/data/documents";
 import { listApprovedCompanies } from "@/lib/data/companies";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Document review" };
 
@@ -77,7 +76,7 @@ export default async function DocumentReviewPage() {
             <span>{staff.name}</span>
             <form action={signOut}><button>Sign out</button></form>
           </div>
-        <ThemeToggle /></header>
+        </header>
 
         <div className="admin-content">
           <div className="admin-title-row">

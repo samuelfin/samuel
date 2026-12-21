@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { cookies } from "next/headers";
 import { DM_Mono, DM_Sans, Manrope } from "next/font/google";
-import { THEME_COOKIE, parseTheme } from "@/lib/theme";
 import "./globals.css";
 import "./styles/terminal.css";
 
@@ -17,11 +15,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0e0f11" },
-    { media: "(prefers-color-scheme: light)", color: "#f4f5f7" },
-  ],
-  colorScheme: "dark light",
+  themeColor: "#f4f5f7",
+  colorScheme: "light",
 };
 
 /**
@@ -33,12 +28,9 @@ export const viewport: Viewport = {
  */
 export const dynamic = "force-dynamic";
 
-export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
-  // A saved light/dark choice is rendered on the server so the page never flashes
-  // the wrong theme; with none, the stylesheet follows the system setting.
-  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en-NG" data-theme={theme} className={`${sans.variable} ${mono.variable} ${head.variable}`}>
+    <html lang="en-NG" data-theme="light" className={`${sans.variable} ${mono.variable} ${head.variable}`}>
       <body>{children}</body>
     </html>
   );

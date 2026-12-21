@@ -3,7 +3,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { createOrganisationAction, manageOrganisationMemberAction, addSsoDomainAction, verifySsoDomainAction, revokeSsoDomainAction } from "./actions";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 const roleOptions = ["owner", "admin", "analyst", "viewer"] as const;
 const messages: Record<string, { text: string; error?: boolean }> = {
@@ -40,7 +39,7 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
   const admin = createAdminClient();
 
   if (!admin) {
-    return <main className="admin-shell"><AdminSidebar /><section className="admin-main"><header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>Organisations</strong></div><ThemeToggle /></header><div className="admin-content"><div className="admin-title-row"><div><div className="admin-eyebrow">IDENTITY · TENANT ACCESS</div><h1>Organisations<span>.</span></h1></div></div><div className="admin-setup-callout"><span className="admin-info">i</span><div><strong>Server access is not configured.</strong><p>Set the server-only <code>SUPABASE_SECRET_KEY</code> to provision organisations and manage their rosters.</p></div></div></div></section></main>;
+    return <main className="admin-shell"><AdminSidebar /><section className="admin-main"><header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>Organisations</strong></div></header><div className="admin-content"><div className="admin-title-row"><div><div className="admin-eyebrow">IDENTITY · TENANT ACCESS</div><h1>Organisations<span>.</span></h1></div></div><div className="admin-setup-callout"><span className="admin-info">i</span><div><strong>Server access is not configured.</strong><p>Set the server-only <code>SUPABASE_SECRET_KEY</code> to provision organisations and manage their rosters.</p></div></div></div></section></main>;
   }
 
   const [{ data: organisationData, error: organisationError }, { data: memberData, error: memberError }, { data: usersData, error: usersError }, { data: profileData }, { data: domainData }] = await Promise.all([
@@ -62,7 +61,7 @@ export default async function OrganisationsPage({ searchParams }: { searchParams
     <main className="admin-shell">
       <AdminSidebar />
       <section className="admin-main">
-        <header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>Organisations</strong></div><div className="admin-user"><span>{actor.name}</span><span className="admin-role-pill">PLATFORM ADMIN</span></div><ThemeToggle /></header>
+        <header className="admin-topbar"><div><Link href="/admin">Administration</Link><b>/</b><strong>Organisations</strong></div><div className="admin-user"><span>{actor.name}</span><span className="admin-role-pill">PLATFORM ADMIN</span></div></header>
         <div className="admin-content">
           <div className="admin-title-row"><div><div className="admin-eyebrow">IDENTITY · TENANT ACCESS</div><h1>Organisations<span>.</span></h1><p>Provision institutional workspaces and manage each team roster.</p></div><span className="admin-count">{organisations.length} WORKSPACES</span></div>
           {flash && <div className={`admin-flash${flash.error ? " error" : ""}`} role="status">{flash.text}</div>}

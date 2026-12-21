@@ -1030,6 +1030,27 @@ describe("who may enter figures", () => {
 });
 
 describe("what a reader may see", () => {
+  it("shows anonymous visitors only licensed, approved lines without staff fields", async () => {
+    const id = await recordStatement(nextYear());
+    async function visible() {
+      await db.exec("set role anon");
+      try {
+        return (await db.query<{ item: {lines: object[]} }>(
+          "select item from public.public_company_statements($1) item where item->>'id'=$2", [generic, id],
+        )).rows;
+      } finally { await db.exec("reset role"); }
+    }
+    expect(await visible()).toHaveLength(0);
+    await db.query("select public.review_statement($1, $2, 'approved')", [id, checker]);
+    const [{ item }] = await visible();
+    expect(item.lines).toHaveLength(3);
+    expect(item).not.toHaveProperty("reviewed_by");
+    expect(item.lines[0]).not.toHaveProperty("note");
+    await db.query("update public.datasets set is_active=false where id='companies.documents'");
+    try { expect(await visible()).toHaveLength(0); }
+    finally { await db.query("update public.datasets set is_active=true where id='companies.documents'"); }
+  });
+
   it("shows an approved statement of an approved company, with its lines", async () => {
     const period = nextYear();
     const statement = await recordStatement({ ...period });

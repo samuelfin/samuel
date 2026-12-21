@@ -1,5 +1,12 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { createClient as supabase } from "@supabase/supabase-js";
+
+// Always read as a visitor, even when a staff member opens the public site.
+function createClient() {
+  return supabase(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
 
 export interface PublicCompany { id: string; name: string; slug: string; sector: string | null; listingStatus: string; }
 export interface PublicAnnouncement { id: string; headline: string; summary: string | null; sourceUri: string; announcedAt: string; companyName: string | null; status: string; correctionReason: string | null; withdrawalReason: string | null; }
@@ -7,11 +14,13 @@ export interface PublicEditorial { id: string; slug: string; title: string; stan
 export interface PublicCitation { id: string; claim: string; sourcePage: number | null; sourceTitle: string; sourceUri: string; }
 export interface PublicIndicator { id: string; seriesId: string; name: string; providerId: string; value: string; unit: string; magnitude: string; periodStart: string; periodEnd: string; publishedAt: string | null; reviewedAt?: string; retrievedAt: string; sourcePage: number | null; sourceTitle: string; sourceUri: string; correctionReason: string | null; }
 
-function fail(label: string, error: { message: string } | null): never { throw new Error(`Could not load public ${label}: ${error?.message ?? "unknown error"}`); }
+function fail(label: string, error: { message: string; code?: string } | null): never {
+  console.error("Public data unavailable", label, error?.code || "connection failure");
+  throw new Error(`Could not load public ${label}: ${error?.message ?? "unknown error"}`); }
 
 export async function listPublicCompanies(): Promise<PublicCompany[]> {
-  const db = await createClient();
-  const { data, error } = await db.from("companies").select("id,name,slug,sector_id,listing_status").eq("review_status", "approved").order("name");
+  const db = createClient();
+  const { data, error } = await db.from("companies").select("id,name,slug,sector_id,listing_status").order("name");
   if (error) fail("companies", error);
   const sectorIds = [...new Set(data.map((row) => row.sector_id).filter((id): id is string => Boolean(id)))];
   const sectors = sectorIds.length ? await db.from("sectors").select("id,name").in("id", sectorIds) : { data: [], error: null };
@@ -21,8 +30,8 @@ export async function listPublicCompanies(): Promise<PublicCompany[]> {
 }
 
 export async function getPublicCompany(slug: string): Promise<PublicCompany | null> {
-  const db = await createClient();
-  const { data, error } = await db.from("companies").select("id,name,slug,sector_id,listing_status").eq("slug", slug).eq("review_status", "approved").maybeSingle();
+  const db = createClient();
+  const { data, error } = await db.from("companies").select("id,name,slug,sector_id,listing_status").eq("slug", slug).maybeSingle();
   if (error) fail("company", error);
   if (!data) return null;
   let sector: string | null = null;
@@ -35,7 +44,7 @@ export async function getPublicCompany(slug: string): Promise<PublicCompany | nu
 }
 
 export async function listPublicAnnouncements(limit = 50): Promise<PublicAnnouncement[]> {
-  const db = await createClient();
+  const db = createClient();
   const { data, error } = await db.from("announcements").select("id,company_id,headline,summary,source_uri,announced_at,status,correction_reason,withdrawal_reason").in("status", ["published", "withdrawn"]).order("announced_at", { ascending: false }).limit(limit);
   if (error) fail("announcements", error);
   const companies = await listPublicCompanies(); const companyNames = new Map(companies.map((company) => [company.id, company.name]));
@@ -43,21 +52,21 @@ export async function listPublicAnnouncements(limit = 50): Promise<PublicAnnounc
 }
 
 export async function listPublicEditorial(limit = 50): Promise<PublicEditorial[]> {
-  const db = await createClient();
+  const db = createClient();
   const { data, error } = await db.from("editorial_items").select("id,slug,title,standfirst,body_text,kind,status,correction_reason,withdrawal_reason,published_at,ai_assisted").in("status", ["published", "withdrawn"]).order("published_at", { ascending: false }).limit(limit);
   if (error) fail("research", error);
   return data.map((r) => ({ id: r.id, slug: r.slug, title: r.title, standfirst: r.standfirst, bodyText: r.body_text, kind: r.kind, status: r.status, correctionReason: r.correction_reason, withdrawalReason: r.withdrawal_reason, publishedAt: r.published_at, aiAssisted: r.ai_assisted }));
 }
 
 export async function getPublicEditorial(slug: string): Promise<PublicEditorial | null> {
-  const db = await createClient();
+  const db = createClient();
   const { data, error } = await db.from("editorial_items").select("id,slug,title,standfirst,body_text,kind,status,correction_reason,withdrawal_reason,published_at,ai_assisted").eq("slug", slug).in("status", ["published", "withdrawn"]).maybeSingle();
   if (error) fail("article", error);
   return data ? { id: data.id, slug: data.slug, title: data.title, standfirst: data.standfirst, bodyText: data.body_text, kind: data.kind, status: data.status, correctionReason: data.correction_reason, withdrawalReason: data.withdrawal_reason, publishedAt: data.published_at, aiAssisted: data.ai_assisted } : null;
 }
 
 export async function listPublicEditorialCitations(itemId: string): Promise<PublicCitation[]> {
-  const db = await createClient();
+  const db = createClient();
   const { data: citations, error } = await db.from("editorial_citations").select("id,claim,document_id,announcement_id,source_page").eq("item_id", itemId);
   if (error) fail("research citations", error);
   const documentIds = citations.flatMap((row) => row.document_id ? [row.document_id] : []);
@@ -78,7 +87,7 @@ export async function listPublicEditorialCitations(itemId: string): Promise<Publ
 
 /** Latest approved observation per series, already filtered by display rights. */
 export async function listPublicIndicators(limit = 12, { includeInternational = false } = {}): Promise<PublicIndicator[]> {
-  const db = await createClient();
+  const db = createClient();
   const { data, error } = await db.from("reader_economic_observations").select("id,series_id,provider_id,series_name,unit,magnitude,period_start,period_end,value,published_at,retrieved_at,source_page,source_uri,source_title,version,correction_reason").order("period_end", { ascending: false }).order("version", { ascending: false, nullsFirst: false }).limit(500);
   if (error) fail("economic indicators", error);
   const seen = new Set<string>();
@@ -96,7 +105,7 @@ export async function listPublicIndicators(limit = 12, { includeInternational = 
 
 /** Approved, displayable history for one series, oldest first for charting. */
 export async function listPublicIndicatorHistory(seriesId: string, limit = 60): Promise<PublicIndicator[]> {
-  const db = await createClient();
+  const db = createClient();
   const { data, error } = await db.from("reader_economic_observations")
     .select("id,series_id,provider_id,series_name,unit,magnitude,period_start,period_end,value,published_at,retrieved_at,source_page,source_uri,source_title,version,correction_reason")
     .eq("series_id", seriesId)
@@ -108,7 +117,7 @@ export async function listPublicIndicatorHistory(seriesId: string, limit = 60): 
   for (const row of data) if (!periods.has(row.period_end)) periods.set(row.period_end, row);
   if (["fred-us-fedfunds", "wb-nga-inflation", "eia-nga-production", "eia-nga-consumption"].includes(seriesId)) {
     const pending = await db.rpc("undated_international_history", { p_series: seriesId }).limit(limit);
-    if (pending.error) fail("international value reviews", pending.error);
+    if (pending.error && pending.error.code !== "PGRST202") fail("international value reviews", pending.error);
     for (const row of pending.data ?? []) {
       if (!periods.has(row.period_end)) periods.set(row.period_end, {
         ...row, source_title: row.series_name, published_at: null, correction_reason: null,
@@ -122,4 +131,19 @@ export async function listPublicIndicatorHistory(seriesId: string, limit = 60): 
     retrievedAt: row.retrieved_at, sourcePage: row.source_page, sourceTitle: row.source_title,
     sourceUri: row.source_uri, correctionReason: row.correction_reason,
   }));
+}
+
+export interface PublicStatement {
+  id: string; kind: string; period: string; start: string; end: string; currency: string;
+  audited: boolean; group: boolean; verified: string; restatement: string | null;
+  correction: string | null; title: string; url: string; retrieved: string; licence: string;
+  assisted: boolean; verifier: string | null;
+  lines: { label: string; unit: string; type: string; reported: string; standard: string;
+    magnitude: string | null; page: number; restated: boolean; assisted: boolean }[];
+}
+
+export async function publicStatements(companyId: string): Promise<PublicStatement[]> {
+  const { data, error } = await createClient().rpc("public_company_statements", { p_company: companyId });
+  if (error) fail("financial statements", error);
+  return data ?? [];
 }

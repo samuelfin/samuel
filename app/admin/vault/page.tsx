@@ -5,7 +5,6 @@ import { requireStaffRole } from "@/lib/auth/staff";
 import { VAULT_NAME } from "@/lib/brand";
 import { listSectorSummaries, listClassificationRules } from "@/lib/data/vault";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
 import { runSectorBackfill } from "./sector-review/actions";
 
 export const metadata: Metadata = { title: "Samuel Vault" };
@@ -32,7 +31,7 @@ export default async function VaultLandingPage() {
             <span>{staff.name}</span>
             <form action={signOut}><button>Sign out</button></form>
           </div>
-        <ThemeToggle /></header>
+        </header>
 
         <div className="admin-content">
           <div className="admin-title-row">

@@ -10,7 +10,6 @@ import { SidebarNav } from "./sidebar-nav";
 import { GlobalSearch } from "./global-search";
 import { WatClock } from "./wat-clock";
 import { MarketSession } from "./market-session";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 /** Persistent terminal frame: command bar, module navigation, content and status bar. */
 export async function TerminalShell({ user, tier, children }: { user: SessionUser; tier: string; children: ReactNode }) {
@@ -65,7 +64,6 @@ export async function TerminalShell({ user, tier, children }: { user: SessionUse
           <div className="term-top-meta">
             <MarketSession />
             <WatClock />
-            <ThemeToggle />
             <div className="term-user">
               <span className="term-avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
               <span className="term-user-id">

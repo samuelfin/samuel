@@ -1,24 +1,22 @@
 import Link from "next/link";
 import { FEDFUNDS, HEADLINE_INDICATOR_IDS, INDICATORS, NIGERIA_ENERGY, NIGERIA_WDI, unitLabel } from "@/lib/catalog/indicators";
-import { listPublicIndicatorHistory, listPublicIndicators } from "@/lib/data/public";
+import { listPublicIndicatorHistory } from "@/lib/data/public";
 import { EconomicLineChart } from "@/components/public/economic-line-chart";
 import { SeriesHistory } from "@/components/public/series-history";
 import styles from "@/components/public/series-history.module.css";
 
 export const metadata = { title: "Economy | SAMUEL", description: "Nigerian economic indicators and US oil production with reported figures and sources." };
 const featured = ["wb-nga-gdp-usd", "eia-us-crude-production"];
-const histories = [FEDFUNDS.id, ...featured, ...HEADLINE_INDICATOR_IDS, ...NIGERIA_WDI.map(d => d.id), ...NIGERIA_ENERGY.map(d => d.id)];
+const histories = INDICATORS.map(series => series.id);
 
 export default async function EconomyPage() {
-  const [latest, ...results] = await Promise.allSettled([
-    listPublicIndicators(30, { includeInternational: true }),
-    ...histories.map(id => listPublicIndicatorHistory(id, 24)),
-  ]);
-  const bySeries = new Map((latest.status === "fulfilled" ? latest.value : []).map(item => [item.seriesId, item]));
+  const results = await Promise.allSettled(histories.map(id => listPublicIndicatorHistory(id, 24)));
+
   const history = new Map(histories.map((id, i) => {
     const result = results[i];
     return [id, result.status === "fulfilled" ? result.value : []] as const;
   }));
+  const bySeries = new Map(histories.map(id => [id, history.get(id)?.at(-1)]));
   const headlines = HEADLINE_INDICATOR_IDS.filter(id => (history.get(id)?.length ?? 0) >= 2);
   return <div className="section-page">
     <header className="section-hero">
@@ -27,8 +25,30 @@ export default async function EconomyPage() {
       <p>Select a point to see its value or expand the table for the original reported figures.</p>
       <Link className="section-cta" href="/economy/inflation">Explore inflation intelligence <span aria-hidden="true">→</span></Link>
     </header>
-    {(latest.status === "rejected" || results.some(r => r.status === "rejected")) &&
+    {(results.some(r => r.status === "rejected")) &&
       <p className="section-empty">Some observations are temporarily unavailable. Try again later.</p>}
+    <section className="section-card section-wide">
+      <p className="section-eyebrow">REPORTED DATA</p><h2>Latest economic indicators</h2>
+      {results.some(result => result.status === "fulfilled" && result.value.length) ?
+        <div className="reader-scroll" tabIndex={0} role="region" aria-label="Latest economic figures">
+          <table><thead><tr><th>Indicator</th><th>Latest</th><th>Period</th><th>Published</th><th>Source</th></tr></thead>
+            <tbody>{INDICATORS.map(series => {
+              const item = bySeries.get(series.id);
+              if (!item) return null;
+              return <tr key={series.id}>
+                <th scope="row">{series.name}<small>{series.frequency.replaceAll("_", " ")}</small></th>
+                <td>{item.value.replace(/^-?\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ","))} {unitLabel(series.unit, series.magnitude)}</td>
+                <td>{item.periodStart !== item.periodEnd && item.periodStart + " – "}{item.periodEnd}</td>
+                <td>{featured.includes(series.id) && item.publishedAt?.startsWith("2026-12-15") && !item.correctionReason
+                  ? "Pending verification" : item.publishedAt?.slice(0,10) ?? "Pending verification"}</td>
+                <td><a href={item.sourceUri} target="_blank" rel="noreferrer">{item.sourceTitle} ↗</a>
+                  <small>Retrieved {item.retrievedAt.slice(0,10)}{item.sourcePage && " · p. " + item.sourcePage}</small>
+                  {item.correctionReason && <small>Correction · {item.correctionReason}</small>}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div> : <p>Pending verification</p>}
+    </section>
     <section className={styles.grid} aria-label="Historical indicators">
       {featured.map(id => <SeriesHistory key={id} annual={id === "wb-nga-gdp-usd"} points={history.get(id) ?? []} />)}
     </section>

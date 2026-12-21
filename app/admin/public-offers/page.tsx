@@ -6,7 +6,6 @@ import { groupOfferChains } from "@/lib/public-offers/corrections";
 import { listPublicOffersForDesk, listCompaniesForOfferDesk, listDocumentsForOfferDesk } from "@/lib/data/public-offers-desk";
 import { OfferEntryForm, OfferPendingQueue, OfferCorrectionsView } from "@/components/admin/public-offers-desk";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Public offers" };
 
@@ -52,7 +51,7 @@ export default async function PublicOffersDeskPage({
               <button>Sign out</button>
             </form>
           </div>
-        <ThemeToggle /></header>
+        </header>
 
         <div className="admin-content">
           <div className="admin-title-row">

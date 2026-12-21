@@ -5,7 +5,6 @@ import { CalendarEntryForm, EventTypeLabel, ReviewCalendarEvent } from "@/compon
 import { requireStaffRole } from "@/lib/auth/staff";
 import { listCalendarAudit, listCalendarDeskEvents, type DeskCalendarEvent } from "@/lib/data/economic-calendar";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
-import { ThemeToggle } from "@/components/theme-toggle";
 
 export const metadata: Metadata = { title: "Economic calendar" };
 function formatWat(iso: string | null) {
@@ -31,7 +30,7 @@ export default async function EconomicCalendarDesk({ searchParams }: { searchPar
   </article>;
   return <main className="admin-shell">
     <AdminSidebar />
-    <section className="admin-main"><header className="admin-topbar"><div><span>Samuel Terminal</span><b>/</b><strong>Economic calendar</strong></div><div className="admin-user"><span className="admin-avatar">{staff.name.slice(0, 1).toUpperCase()}</span><span>{staff.name}</span><form action={signOut}><button>Sign out</button></form></div><ThemeToggle /></header>
+    <section className="admin-main"><header className="admin-topbar"><div><span>Samuel Terminal</span><b>/</b><strong>Economic calendar</strong></div><div className="admin-user"><span className="admin-avatar">{staff.name.slice(0, 1).toUpperCase()}</span><span>{staff.name}</span><form action={signOut}><button>Sign out</button></form></div></header>
       <div className="admin-content"><div className="admin-title-row"><div><div className="admin-eyebrow">MANUAL ENTRY · PHASE 5</div><h1>Economic calendar<span>.</span></h1><p>Record MPC meetings, NBS releases and auctions from a published source. Nothing appears publicly before approval.</p></div><span className="admin-role-pill">{staff.roles.join(" · ").toUpperCase() || "PLATFORM ADMIN"}</span></div>
         <div className="admin-panels"><section className="admin-panel"><div className="admin-panel-heading"><div><span>{target ? "CORRECTION" : "ENTRY"}</span><h2>{target ? `New version: ${target.title}` : "Record an event"}</h2></div><span className="admin-count">PENDING REVIEW</span></div><CalendarEntryForm correcting={target} /></section>
           <section className="admin-panel"><div className="admin-panel-heading"><div><span>REVIEW QUEUE</span><h2>Pending entries</h2></div><span className="admin-count">{pending.length}</span></div>{pending.length ? <div className="review-list">{pending.map(row)}</div> : <p className="panel-note">No entries are waiting for review.</p>}</section></div>

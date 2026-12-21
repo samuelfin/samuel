@@ -1,9 +1,11 @@
+import { NewsStrip } from "@/components/public/news-strip";
+import { newsFeed } from "@/lib/data/news-feed";
 import Link from "next/link";
 import { listPublicAnnouncements, listPublicCompanies, listPublicEditorial, listPublicIndicatorHistory, listPublicIndicators } from "@/lib/data/public";
-import { NIGERIA_ENERGY, NIGERIA_WDI } from "@/lib/catalog/indicators";
+import { INDICATORS, unitLabel, NIGERIA_ENERGY, NIGERIA_WDI } from "@/lib/catalog/indicators";
 import { SeriesHistory } from "@/components/public/series-history";
 import chartStyles from "@/components/public/series-history.module.css";
-import { MarketIndicatorStrip } from "@/components/public/market-indicator-strip";
+
 import { MacroSnapshot } from "@/components/public/macro-snapshot";
 
 export const metadata = {
@@ -33,7 +35,7 @@ const HOME_CHARTS = [
 
 export default async function HomePage() {
   const [companyResult, announcementResult, editorialResult, indicatorResult, ...chartResults] = await Promise.allSettled([
-    listPublicCompanies(), listPublicAnnouncements(6), listPublicEditorial(4), listPublicIndicators(30),
+    listPublicCompanies(), listPublicAnnouncements(24), listPublicEditorial(24), listPublicIndicators(30),
     ...HOME_CHARTS.map((chart) => listPublicIndicatorHistory(chart.key, 24)),
   ]);
   const charts = HOME_CHARTS.map((chart, index) => {
@@ -45,16 +47,38 @@ export default async function HomePage() {
   const research = editorialResult.status === "fulfilled" ? editorialResult.value.filter((item) => item.status === "published") : null;
   const indicators = indicatorResult.status === "fulfilled" ? indicatorResult.value : null;
 
+  const stories = newsFeed(announcements ?? [], research ?? []);
+  const lead = stories[0];
   return <div className="home-page">
-    <MarketIndicatorStrip indicators={indicators ?? []} />
+    <NewsStrip stories={stories.slice(0, 12)} />
+    {charts.some(chart => chart.points.length > 0) && <section className="market-strip" aria-label="Latest reported figures">
+      {charts.map(chart => {
+        const point = chart.points.at(-1);
+        if (!point) return null;
+        const series = INDICATORS.find(item => item.id === chart.key);
+        if (!series) return null;
+        return <Link key={chart.key} className="market-strip-item" href="/economy">
+          <span className="market-strip-label">{series.name}</span>
+          <strong>{point.value.replace(/^-?\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ","))} {unitLabel(series.unit, series.magnitude)}</strong>
+          <small>{point.periodEnd} · {series.source === "eia" ? "EIA" : "World Bank"}</small>
+        </Link>;
+      })}
+    </section>}
     <div className="home-edition-line"><span>NIGERIA · MARKET INTELLIGENCE</span></div>
     <div className="dashboard">
       <div className="dashboard-column">
         <article className="coverage">
-          <p className="home-kicker">SPECIAL COVERAGE · NIGERIAN CAPITAL MARKETS</p>
-          <h1>Dangote Refinery<br />Intelligence Centre</h1>
-          <p>Explore the business, financial disclosures, refining economics and implications for Nigeria’s capital market.</p>
-          <Link className="dashboard-action" href="/intelligence-centre">Explore the intelligence centre →</Link>
+          {lead ? <>
+            <p className="home-kicker">{lead.label} · {formatDate(lead.date)}</p>
+            <h1>{lead.title}</h1>
+            {lead.summary && <p>{lead.summary}</p>}
+            <a className="dashboard-action" href={lead.href} rel="noreferrer">{lead.external ? "Read original disclosure ↗" : "Read the story →"}</a>
+          </> : <>
+            <p className="home-kicker">NIGERIA · DATA &amp; ANALYSIS</p>
+            <h1>Nigeria in figures</h1>
+            <p>Compare inflation, output and exchange rates over time. Follow each figure to its source.</p>
+            <Link className="dashboard-action" href="/economy">Explore the data →</Link>
+          </>}
         </article>
 
         <section className="dashboard-panel home-charts" aria-label="Nigeria in charts">
@@ -115,7 +139,7 @@ export default async function HomePage() {
         </section>
         <nav className="dashboard-panel quick-links" aria-label="More from Samuel">
           <h2>More from SAMUEL</h2>
-          <Link href="/economy/inflation">Inflation</Link><Link href="/ipo">Public offers</Link><Link href="/calendar">Economic calendar</Link><Link href="/corrections">Corrections register</Link><Link href="/signup">Create a free account <span aria-hidden="true">→</span></Link>
+          <Link href="/intelligence-centre">Dangote Refinery coverage</Link><Link href="/economy/inflation">Inflation</Link><Link href="/ipo">Public offers</Link><Link href="/calendar">Economic calendar</Link><Link href="/corrections">Corrections register</Link><Link href="/signup">Create a free account <span aria-hidden="true">→</span></Link>
         </nav>
       </aside>
     </div>

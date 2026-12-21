@@ -28,7 +28,7 @@
   --mono:var(--font-mono),ui-monospace,SFMono-Regular,Consolas,monospace;
   --head:var(--font-head),var(--font-sans),ui-sans-serif,system-ui,sans-serif;
 }
-/* Light theme: chosen explicitly. The terminal and admin open in dark when no choice is saved. */
+/* Light palette for every route. */
 :root[data-theme="light"]{
   color-scheme:light;
   --bg:#f4f5f7;--chrome:#ffffff;--panel:#ffffff;--panel-head:#fafbfc;--sidebar:#ffffff;--surface:#f0f1f4;--surface2:#e8eaee;
