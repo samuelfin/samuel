@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { EconomicSnapshot, OVERVIEW_SERIES } from "@/components/terminal/economic-snapshot";
+import { listPublicIndicatorHistory } from "@/lib/data/public";
 import { Change, DataTable, MetricTile, PageHeader, Panel, PanelGrid, StatusBadge, Unavailable } from "@/components/terminal/ui";
 import { getIndexQuotes, getMarketActivity, getMarketBreadth, getMovers, getSectorPerformance, type EquityQuote } from "@/lib/data/markets";
 import { getIndicatorRows, getLiveDatasetIds } from "@/lib/data/economy";
@@ -36,7 +38,7 @@ function moverRows(result: DataResult<EquityQuote[]>) {
 }
 
 export default async function OverviewPage() {
-  const [indices, activity, breadth, gainers, losers, active, sectors, indicators, news, watchlists, ai, liveDatasets] = await Promise.all([
+  const [indices, activity, breadth, gainers, losers, active, sectors, indicators, news, watchlists, ai, liveDatasets, histories] = await Promise.all([
     getIndexQuotes(),
     getMarketActivity(),
     getMarketBreadth(),
@@ -59,8 +61,13 @@ export default async function OverviewPage() {
     listWatchlists().catch((error: unknown): Watchlist[] => { unstable_rethrow(error); return []; }),
     getAiAssistantStatus(),
     getLiveDatasetIds().catch((error: unknown): ReadonlySet<string> => { unstable_rethrow(error); return new Set(); }),
+    Promise.allSettled(OVERVIEW_SERIES.map(id => listPublicIndicatorHistory(id, 12))),
   ]);
 
+  const latestFigures = histories.flatMap(result => result.status === "fulfilled" ? result.value.slice(-1) : []);
+  const domestic = indicators.filter(row => row.latest.state === "ok");
+  const hasSummary = [indices, activity, breadth].some(result => result.state === "ok");
+  const hasMovers = [gainers, losers, active].some(result => result.state === "ok");
   const asi = indices.state === "ok" ? indices.data.find((q) => q.indexId === "ngx-asi") : undefined;
   const indicesMissing = indices.state === "unavailable" ? indices : undefined;
   const activityMissing = activity.state === "unavailable" ? activity : undefined;
@@ -84,9 +91,10 @@ export default async function OverviewPage() {
 
   return (
     <>
-      <PageHeader code="OVR" title="Overview" description="Nigerian market summary, movers, indicators and sources at a glance." />
+      <PageHeader code="OVR" title="Overview" description="Latest reported figures by period and source." />
       <PanelGrid>
-        <Panel title="Market summary" code="MKT" span={8} meta={<Link href="/terminal/markets">Markets →</Link>}>
+        <EconomicSnapshot items={latestFigures} failed={histories.some(result => result.status === "rejected")} />
+        {hasSummary ? <Panel title="Market summary" code="MKT" span={8} meta={<Link href="/terminal/markets">Markets →</Link>}>
           <div className="metric-row">
             <MetricTile label="NGX All-Share Index" observation={asi?.level} missing={indicesMissing} />
             <MetricTile label="ASI change" observation={asi?.changePct} missing={indicesMissing} suffix="%" />
@@ -100,24 +108,29 @@ export default async function OverviewPage() {
             <span className="breadth-item">Unchanged <b className="num">{breadth.state === "ok" ? breadth.data.unchanged : EMPTY}</b></span>
             {breadth.state === "ok" ? <span className="breadth-asof">As of {formatAsOf(breadth.asOf)}</span> : <span className="breadth-asof">Breadth unavailable — {breadth.message}</span>}
           </div>
-        </Panel>
+        </Panel> : (
+          <Panel title="NGX market data" span={8} meta={<Link href="/terminal/markets">Markets →</Link>}>
+            {indicesMissing?.message ?? "Market data is temporarily unavailable."}
+          </Panel>
+        )}
 
         <Panel title="AI market briefing" code="AI" span={4}>
           {ai.state === "unavailable" && <Unavailable result={ai} compact />}
           <p className="panel-note">When enabled, the briefing summarises the session from connected data only, with a citation and as-of time on every figure.</p>
         </Panel>
 
-        <Panel title="Top gainers" span={4} flush>
-          <DataTable caption="Top gainers" columns={MOVER_COLUMNS} rows={moverRows(gainers)} empty={gainers.state === "unavailable" && <Unavailable result={gainers} compact />} />
-        </Panel>
-        <Panel title="Top losers" span={4} flush>
-          <DataTable caption="Top losers" columns={MOVER_COLUMNS} rows={moverRows(losers)} empty={losers.state === "unavailable" && <Unavailable result={losers} compact />} />
-        </Panel>
-        <Panel title="Most active" span={4} flush>
-          <DataTable caption="Most active by volume" columns={MOVER_COLUMNS} rows={moverRows(active)} empty={active.state === "unavailable" && <Unavailable result={active} compact />} />
-        </Panel>
-
-        <Panel title="Economic indicators" code="ECO" span={7} flush meta={<Link href="/terminal/economy">Economy →</Link>}>
+        {hasMovers && <>
+          <Panel title="Top gainers" span={4} flush>
+            <DataTable caption="Top gainers" columns={MOVER_COLUMNS} rows={moverRows(gainers)} empty={gainers.state === "unavailable" && <Unavailable result={gainers} compact />} />
+          </Panel>
+          <Panel title="Top losers" span={4} flush>
+            <DataTable caption="Top losers" columns={MOVER_COLUMNS} rows={moverRows(losers)} empty={losers.state === "unavailable" && <Unavailable result={losers} compact />} />
+          </Panel>
+          <Panel title="Most active" span={4} flush>
+            <DataTable caption="Most active by volume" columns={MOVER_COLUMNS} rows={moverRows(active)} empty={active.state === "unavailable" && <Unavailable result={active} compact />} />
+          </Panel>
+        </>}
+        {domestic.length > 0 && <Panel title="Domestic releases" code="ECO" span={sectors.state === "ok" ? 7 : 12} flush meta={<Link href="/terminal/economy">Economy →</Link>}>
           <DataTable
             caption="Headline Nigerian economic indicators"
             columns={[
@@ -128,7 +141,7 @@ export default async function OverviewPage() {
               { key: "source", label: "Source" },
               { key: "status", label: "Status" },
             ]}
-            rows={indicators.map(({ definition, latest }) => ({
+            rows={domestic.map(({ definition, latest }) => ({
               key: definition.id,
               cells: {
                 name: <Link href={`/terminal/economy#${definition.id}`}>{definition.name}</Link>,
@@ -140,9 +153,9 @@ export default async function OverviewPage() {
               },
             }))}
           />
-        </Panel>
+        </Panel>}
 
-        <Panel title="Sector overview" span={5} flush>
+        {sectors.state === "ok" && <Panel title="Sector overview" span={domestic.length ? 5 : 12} flush>
           <DataTable
             caption="NGX sector performance"
             columns={[
@@ -150,12 +163,11 @@ export default async function OverviewPage() {
               { key: "chg", label: "Chg %", numeric: true },
             ]}
             rows={NGX_SECTORS.map((sector) => {
-              const row = sectors.state === "ok" ? sectors.data.find((s) => s.sector === sector) : undefined;
+              const row = sectors.data.find((s) => s.sector === sector);
               return { key: sector, cells: { sector, chg: row ? <Change value={row.changePct.value} /> : EMPTY } };
             })}
           />
-          {sectors.state === "unavailable" && <div className="panel-foot"><Unavailable result={sectors} compact /></div>}
-        </Panel>
+        </Panel>}
 
         <Panel title="Watchlist" code="WL" span={6}>
           {watchlists.length === 0 ? <p className="panel-note">No watchlists yet. <Link href="/terminal/watchlists">Create one →</Link></p> : <ul className="story-list">{watchlists[0].items.slice(0, 5).map((item) => <li key={item.id}><Link href={`/terminal/companies/${item.slug}`}>{item.companyName}</Link></li>)}</ul>}
