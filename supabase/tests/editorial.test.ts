@@ -385,3 +385,44 @@ describe("the audit log is append-only", () => {
     expect(Number(rows[0].n)).toBeGreaterThan(0);
   });
 });
+
+describe("publication centre", () => {
+  it("denies reader access and rejects stale reviews, revoked rights and replays", async () => {
+    const id = await draft();
+    const company = (await db.query<{id:string}>(`select public.upsert_company_profile(
+      $1,'Publication Test','publication-test','listed',null,null,null,null,null,null,null,'PUBTEST',null) id`,[analyst])).rows[0].id;
+    await db.query("select public.review_company($1,$2,'approved')",[company,analyst]);
+    await db.query("update public.editorial_items set company_id=$1 where id=$2",[company,id]);
+    const visible = async () => (await db.query("select id from public.company_publications where company_id=$1 and id=$2",[company,id])).rows.length;
+    expect(await visible()).toBe(0);
+    const doc = await approvedDocument();
+    await cite(id, doc);
+    const snapshot = async () => (await db.query<{revision:string,blocker:string|null}>(
+      "select revision,blocker from public.draft_release_queue where id=$1",[id])).rows[0];
+    const release = (revision:string, actor=editor) => db.query(
+      "select public.release_reviewed_drafts($1,$2)", [actor,JSON.stringify({[id]:revision})]);
+    const first = await snapshot();
+    expect(first.blocker).toBeTruthy();
+    await expectSqlError(release(first.revision));
+    await db.exec(`with l as (insert into public.data_licences(provider_id,product,status,allows_display)
+       values ('issuer_ir','Test terms','active',true) returning id)
+       update public.datasets set licence_id=l.id,is_active=true from l where datasets.id='companies.documents'`);
+    expect((await snapshot()).blocker).toBeNull();
+    await db.query("update public.editorial_items set title='Changed draft' where id=$1",[id]);
+    await expectSqlError(release(first.revision));
+    const current = await snapshot();
+    await db.exec("update public.data_licences set allows_display=false where provider_id='issuer_ir'");
+    await expectSqlError(release(current.revision));
+    await db.exec("update public.data_licences set allows_display=true where provider_id='issuer_ir'");
+    await expectSqlError(release(current.revision,await createUser(db,{})));
+    expect((await db.query<{ok:boolean}>(`select has_table_privilege('authenticated','public.draft_release_queue','select')
+      or has_table_privilege('anon','public.statement_release_queue','select')
+      or has_function_privilege('authenticated','public.release_reviewed_drafts(uuid,jsonb)','execute') ok`)).rows[0].ok).toBe(false);
+    await release(current.revision);
+    expect(await statusOf(id)).toBe("published");
+    expect(await visible()).toBe(1);
+    await db.exec("update public.data_licences set allows_display=false where provider_id='issuer_ir'");
+    expect(await visible()).toBe(0);
+    await expectSqlError(release(current.revision));
+  });
+});

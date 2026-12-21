@@ -147,3 +147,11 @@ export async function publicStatements(companyId: string): Promise<PublicStateme
   if (error) fail("financial statements", error);
   return data ?? [];
 }
+
+export async function companyPublications(companyId:string) {
+  const {data,error}=await createClient().from("company_publications")
+    .select("id,title,kind,status,published_at,href,ai_assisted,correction_reason,withdrawal_reason")
+    .eq("company_id",companyId).order("published_at",{ascending:false}).limit(50);
+  if(error) fail("company publications",error);
+  return data;
+}

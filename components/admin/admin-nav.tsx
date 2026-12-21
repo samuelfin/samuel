@@ -32,6 +32,8 @@ const GROUPS: readonly { label: string; items: readonly NavItem[] }[] = [
       { href: "/admin/announcements", label: "Announcements", icon: "M4 10v4h3l6 4V6L7 10zM17 9a4 4 0 0 1 0 6" },
       { href: "/admin/economic-calendar", label: "Economic calendar", icon: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" },
       { href: "/admin/editorial", label: "Editorial", icon: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4" },
+      { href: "/admin/publications", label: "Publication centre", icon: "M4 4h16v16H4zM8 9h8M8 14h5" },
+      { href: "/admin/newsroom", label: "Intelligence radar", icon: "M3 12h5l3-8 3 16 3-8h4" },
     ],
   },
   {

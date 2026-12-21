@@ -11,14 +11,14 @@ function formatPeriod(start: string | null, end: string | null): string | null {
   return end ?? start;
 }
 
-export function AssistantForm({ enabled, statusMessage }: { enabled: boolean; statusMessage: string }) {
+export function AssistantForm({ enabled, statusMessage, initialQuestion }: { enabled: boolean; statusMessage: string; initialQuestion?:string }) {
   const [state, action, pending] = useActionState(askAiAction, INITIAL_STATE);
 
   return (
     <>
       <form className="assistant" action={action} aria-describedby="assistant-status">
         <label htmlFor="assistant-q" className="sr-only">Ask a question</label>
-        <textarea id="assistant-q" name="question" rows={3} maxLength={2000} disabled={!enabled || pending} placeholder="Ask about an approved company filing or announcement…" required minLength={3} />
+        <textarea id="assistant-q" name="question" rows={3} defaultValue={initialQuestion} maxLength={2000} disabled={!enabled || pending} placeholder="Ask about an approved company filing or announcement…" required minLength={3} />
         <button type="submit" className="btn btn-primary" disabled={!enabled || pending}>{pending ? "Checking…" : "Ask"}</button>
       </form>
       <p id="assistant-status" className="muted" role="status">{statusMessage}</p>
