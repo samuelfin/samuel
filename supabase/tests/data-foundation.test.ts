@@ -105,6 +105,7 @@ describe("migrations", () => {
       "202612200004_statement_verifications.sql",
       "202612200005_public_company_statements.sql",
       "202612210001_publication_centre.sql",
+      "202612210002_publication_read_permissions.sql",
     ]);
   });
 });

@@ -396,6 +396,15 @@ describe("publication centre", () => {
     const visible = async () => (await db.query("select id from public.company_publications where company_id=$1 and id=$2",[company,id])).rows.length;
     expect(await visible()).toBe(0);
     const doc = await approvedDocument();
+    await db.exec("set role service_role");
+    try {
+      await db.query("select * from public.statement_release_queue where company_id=$1",[company]);
+      expect((await db.query<{ok:boolean}>(`select
+        has_function_privilege('service_role','public.public_company_statements(uuid)','execute')
+        and has_function_privilege('service_role','public.is_displayable_source(uuid)','execute') ok`)).rows[0].ok).toBe(true);
+    } finally {
+      await db.exec("reset role");
+    }
     await cite(id, doc);
     const snapshot = async () => (await db.query<{revision:string,blocker:string|null}>(
       "select revision,blocker from public.draft_release_queue where id=$1",[id])).rows[0];
