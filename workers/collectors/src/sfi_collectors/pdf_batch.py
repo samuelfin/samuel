@@ -22,7 +22,9 @@ def scan_page(path, index):
         scale = min(3, 3500 / max(page.get_size()))
         image = page.render(scale=scale).to_pil().convert("L")
         raw = b"P5\n%d %d\n255\n" % image.size + image.tobytes()
-        result = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "6"],
+        # Rows are found by the wide gaps between columns, which Tesseract drops by default.
+        result = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "6",
+                                 "-c", "preserve_interword_spaces=1"],
                                 input=raw, capture_output=True, check=True, timeout=60)
         return result.stdout.decode("utf-8")
 

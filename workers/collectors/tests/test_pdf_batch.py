@@ -1,4 +1,6 @@
+import importlib.util
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,7 +31,6 @@ class BatchTest(unittest.TestCase):
             data = packet(path)["pages"][0]
             from sfi_collectors.vault import process
             import hashlib
-            import importlib.util
             job = Path(tmp) / hashlib.sha256(path.read_bytes()).hexdigest()
             job.mkdir()
             (job / "ready.json").write_text(json.dumps({"bytes": path.stat().st_size, "ocr": False}))
@@ -41,6 +42,32 @@ class BatchTest(unittest.TestCase):
             self.assertEqual(json.loads((job / "1.json").read_text())["rows"], [["Test row", "1,234"]])
             self.assertEqual(data["method"], "embedded")
             self.assertEqual(data["candidate_rows"][0]["cells"], ["Test row", "1,234"])
+
+    @unittest.skipUnless(shutil.which("tesseract") and importlib.util.find_spec("pypdfium2")
+                         and importlib.util.find_spec("PIL"), "OCR is not installed")
+    def test_scanned_table_keeps_reported_columns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = PdfWriter()
+            page = writer.add_blank_page(width=600, height=800)
+            font = DictionaryObject({
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            })
+            page[NameObject("/Resources")] = DictionaryObject({
+                NameObject("/Font"): DictionaryObject({NameObject("/F1"): font}),
+            })
+            stream = DecodedStreamObject()
+            stream.set_data(b"BT /F1 12 Tf 40 720 Td (Total deposits) Tj 260 0 Td (1,234,567) Tj "
+                            b"150 0 Td (7,654,321) Tj ET")
+            page[NameObject("/Contents")] = writer._add_object(stream)
+            path = Path(tmp) / "scan.pdf"
+            writer.write(path)
+            with patch("pypdf._page.PageObject.extract_text", return_value=""):
+                data = packet(path, True)["pages"][0]
+            self.assertEqual(data["method"], "ocr")
+            self.assertEqual([row["cells"] for row in data["candidate_rows"]],
+                             [["Total deposits", "1,234,567", "7,654,321"]])
 
     def test_interrupted_write_is_not_reported_as_extracted(self):
         with tempfile.TemporaryDirectory() as tmp:
