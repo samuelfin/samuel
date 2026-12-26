@@ -1,8 +1,11 @@
+import { connection } from "next/server";
+import { SnapshotRefresh } from "@/components/public/snapshot-refresh";
+import { MarketIndicatorStrip } from "@/components/public/market-indicator-strip";
 import { NewsStrip } from "@/components/public/news-strip";
 import { newsFeed } from "@/lib/data/news-feed";
 import Link from "next/link";
-import { listPublicAnnouncements, listPublicCompanies, listPublicEditorial, listPublicIndicatorHistory, listPublicIndicators } from "@/lib/data/public";
-import { INDICATORS, unitLabel, NIGERIA_ENERGY, NIGERIA_WDI } from "@/lib/catalog/indicators";
+import { listPublicAnnouncements, listPublicCompanies, listPublicEditorial, listPublicIndicatorHistory, dashboardIndicators } from "@/lib/data/public";
+import { NIGERIA_ENERGY, NIGERIA_WDI } from "@/lib/catalog/indicators";
 import { SeriesHistory } from "@/components/public/series-history";
 import chartStyles from "@/components/public/series-history.module.css";
 
@@ -34,10 +37,11 @@ const HOME_CHARTS = [
 ] as const;
 
 export default async function HomePage() {
-  const [companyResult, announcementResult, editorialResult, indicatorResult, ...chartResults] = await Promise.allSettled([
-    listPublicCompanies(), listPublicAnnouncements(24), listPublicEditorial(24), listPublicIndicators(30),
+  await connection();
+  const [indicatorResult, [companyResult, announcementResult, editorialResult, ...chartResults]] = await Promise.all([dashboardIndicators(), Promise.allSettled([
+    listPublicCompanies(), listPublicAnnouncements(24), listPublicEditorial(24),
     ...HOME_CHARTS.map((chart) => listPublicIndicatorHistory(chart.key, 24)),
-  ]);
+  ])]);
   const charts = HOME_CHARTS.map((chart, index) => {
     const result = chartResults[index];
     return { ...chart, points: result?.status === "fulfilled" ? result.value : [] };
@@ -45,25 +49,14 @@ export default async function HomePage() {
   const companies = companyResult.status === "fulfilled" ? companyResult.value : null;
   const announcements = announcementResult.status === "fulfilled" ? announcementResult.value.filter((item) => item.status === "published") : null;
   const research = editorialResult.status === "fulfilled" ? editorialResult.value.filter((item) => item.status === "published") : null;
-  const indicators = indicatorResult.status === "fulfilled" ? indicatorResult.value : null;
+  const { indicators, checked, failed, review, unavailable } = indicatorResult;
 
   const stories = newsFeed(announcements ?? [], research ?? []);
   const lead = stories[0];
   return <div className="home-page">
     <NewsStrip stories={stories.slice(0, 12)} />
-    {charts.some(chart => chart.points.length > 0) && <section className="market-strip" aria-label="Latest reported figures">
-      {charts.map(chart => {
-        const point = chart.points.at(-1);
-        if (!point) return null;
-        const series = INDICATORS.find(item => item.id === chart.key);
-        if (!series) return null;
-        return <Link key={chart.key} className="market-strip-item" href="/economy">
-          <span className="market-strip-label">{series.name}</span>
-          <strong>{point.value.replace(/^-?\d+/, digits => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ","))} {unitLabel(series.unit, series.magnitude)}</strong>
-          <small>{point.periodEnd} · {series.source === "eia" ? "EIA" : "World Bank"}</small>
-        </Link>;
-      })}
-    </section>}
+    <MarketIndicatorStrip indicators={indicators} checked={checked} failed={failed} />
+    <SnapshotRefresh checked={checked} failed={failed || chartResults.some(r => r.status === "rejected")} />
     <div className="home-edition-line"><span>NIGERIA · MARKET INTELLIGENCE</span></div>
     <div className="dashboard">
       <div className="dashboard-column">
@@ -81,8 +74,8 @@ export default async function HomePage() {
           </>}
         </article>
 
-        <section className="dashboard-panel home-charts" aria-label="Nigeria in charts">
-          <div className="panel-title"><h2>Nigeria in charts</h2><Link href="/economy">All indicators →</Link></div>
+        <section className="dashboard-panel home-charts" aria-label="Historical economic indicators">
+          <div className="panel-title"><h2>Historical economic indicators</h2><Link href="/economy">All indicators →</Link></div>
           <div className={chartStyles.grid}>
             {charts.map((chart) => <SeriesHistory key={chart.key} annual={chart.annual} series={chart.series} points={chart.points} />)}
           </div>
@@ -126,12 +119,7 @@ export default async function HomePage() {
           <small>Newsletter delivery is not connected yet.</small>
         </section>
 
-        {indicators === null ? (
-          <section className="dashboard-panel">
-            <div className="panel-title"><h2>Economic snapshot</h2><Link href="/economy">Economy →</Link></div>
-            <p className="home-empty">Approved observations are temporarily unavailable.</p>
-          </section>
-        ) : <MacroSnapshot indicators={indicators} />}
+        <MacroSnapshot indicators={indicators} checked={checked} review={review} unavailable={unavailable} />
 
         <section className="dashboard-panel">
           <div className="panel-title"><h2>Latest announcements</h2><Link href="/news">View all →</Link></div>

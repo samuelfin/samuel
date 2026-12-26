@@ -27,8 +27,42 @@ class BatchTest(unittest.TestCase):
             path = Path(tmp) / "digital.pdf"
             writer.write(path)
             data = packet(path)["pages"][0]
+            from sfi_collectors.vault import process
+            import hashlib
+            import importlib.util
+            job = Path(tmp) / hashlib.sha256(path.read_bytes()).hexdigest()
+            job.mkdir()
+            (job / "ready.json").write_text(json.dumps({"bytes": path.stat().st_size, "ocr": False}))
+            (job / "000.part").write_bytes(path.read_bytes())
+            render = bool(importlib.util.find_spec("pypdfium2") and importlib.util.find_spec("PIL"))
+            self.assertEqual(process(job, render=render)["state"], "pending")
+            if render:
+                self.assertTrue((job / "1.jpg").read_bytes().startswith(b"\xff\xd8"))
+            self.assertEqual(json.loads((job / "1.json").read_text())["rows"], [["Test row", "1,234"]])
             self.assertEqual(data["method"], "embedded")
             self.assertEqual(data["candidate_rows"][0]["cells"], ["Test row", "1,234"])
+
+    def test_interrupted_write_is_not_reported_as_extracted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, output = Path(tmp), Path(tmp) / "out"
+            writer = PdfWriter()
+            writer.add_blank_page(width=100, height=100)
+            writer.write(root / "a.pdf")
+            real = Path.write_text
+
+            def full(path, *args, **kwargs):
+                real(path, "", encoding="utf-8")
+                raise OSError("No space left")
+            with patch.object(Path, "write_text", full):
+                self.assertEqual(batch(root, output), 1)
+            self.assertEqual(list(output.iterdir()), [])
+            # An empty packet left by an earlier version is replaced, not trusted.
+            digest = packet(root / "a.pdf")["sha256"]
+            (output / (digest + ".json")).write_bytes(b"")
+            with patch("pypdf._page.PageObject.extract_text", return_value="Total \ud835   1,234"):
+                self.assertEqual(batch(root, output), 0)
+            saved = json.loads((output / (digest + ".json")).read_text(encoding="utf-8"))
+            self.assertEqual(saved["pages"][0]["text"], "Total \ufffd   1,234")
 
     def test_bad_file_does_not_hide_later_pages_or_overwrite(self):
         with tempfile.TemporaryDirectory() as tmp:

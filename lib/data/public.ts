@@ -1,3 +1,4 @@
+import { headlines, validObservation } from "@/lib/indicator-display";
 import "server-only";
 import { createClient as supabase } from "@supabase/supabase-js";
 
@@ -100,11 +101,19 @@ export async function listPublicIndicators(limit = 12, { includeInternational = 
     latest.push({ id: row.id, seriesId: row.series_id, name: row.series_name, providerId: row.provider_id, value: row.value, unit: row.unit, magnitude: row.magnitude, periodStart: row.period_start, periodEnd: row.period_end, publishedAt: row.published_at, retrievedAt: row.retrieved_at, sourcePage: row.source_page, sourceTitle: row.source_title, sourceUri: row.source_uri, correctionReason: row.correction_reason });
     if (latest.length >= limit) break;
   }
-  return latest;
+  const now = Date.now();
+  return latest.filter(p => validObservation(p, now));
 }
 
 /** Approved, displayable history for one series, oldest first for charting. */
 export async function listPublicIndicatorHistory(seriesId: string, limit = 60): Promise<PublicIndicator[]> {
+  const rows = await approvedHistory(seriesId, limit);
+  const now = Date.now();
+  return rows.filter(p => validObservation(p, now));
+}
+
+/** Before the display checks, so a caller can tell "none approved" from "held for review". */
+async function approvedHistory(seriesId: string, limit: number): Promise<PublicIndicator[]> {
   const db = createClient();
   const { data, error } = await db.from("reader_economic_observations")
     .select("id,series_id,provider_id,series_name,unit,magnitude,period_start,period_end,value,published_at,retrieved_at,source_page,source_uri,source_title,version,correction_reason")
@@ -154,4 +163,34 @@ export async function companyPublications(companyId:string) {
     .eq("company_id",companyId).order("published_at",{ascending:false}).limit(50);
   if(error) fail("company publications",error);
   return data;
+}
+
+/** Independent lookups prevent a high-frequency series crowding out monthly releases. */
+export async function dashboardIndicators() {
+  const results = await Promise.allSettled(headlines.map(id => approvedHistory(id, 1)));
+  const checked = Date.now();
+  const latest = results.flatMap(r => r.status === "fulfilled" ? r.value : []);
+  return {
+    checked,
+    indicators: latest.filter(p => validObservation(p, checked)),
+    // Approved, but a display check failed. Shown as "Under review", never as a figure.
+    review: latest.filter(p => !validObservation(p, checked)).map(p => p.seriesId),
+    // Could not be read, so nothing is known about whether a figure is verified.
+    unavailable: headlines.filter((_, i) => results[i].status === "rejected"),
+    failed: results.some(r => r.status === "rejected"),
+  };
+}
+
+/** `held` names series whose newest approved figure failed a display check: an older one is not the latest. */
+export async function checkedHistories(ids: string[], limit: number) {
+  const loaded = await Promise.allSettled(ids.map(id => approvedHistory(id, limit)));
+  const checked = Date.now();
+  const held = new Set<string>();
+  const results = loaded.map((r, i): PromiseSettledResult<PublicIndicator[]> => {
+    if (r.status === "rejected") return r;
+    const newest = r.value.at(-1);
+    if (newest && !validObservation(newest, checked)) held.add(ids[i]);
+    return { status: "fulfilled", value: r.value.filter(p => validObservation(p, checked)) };
+  });
+  return { results, held, checked };
 }

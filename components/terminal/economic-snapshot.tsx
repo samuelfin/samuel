@@ -33,7 +33,7 @@ export function EconomicSnapshot({ items, failed }: { items: PublicIndicator[]; 
     const datePending = !item.publishedAt || (id === "wb-nga-gdp-usd" &&
       item.publishedAt.startsWith("2026-12-15") && !item.correctionReason);
     return [<article key={id} className="metric">
-      <h3 className="metric-label">{series.name}</h3>
+      <h3 className="metric-label">{id === "wb-nga-fx-rate" ? "USD/NGN · annual average" : series.name}</h3>
       <strong className="metric-value">{displayValue(item)}</strong>
       <div className="metric-foot">
         <time dateTime={item.periodEnd}>{period}</time>
@@ -54,7 +54,7 @@ export function EconomicSnapshot({ items, failed }: { items: PublicIndicator[]; 
       </details>
     </article>];
   });
-  return <Panel title="Economic indicators" meta={<Link href="/economy">All charts →</Link>}>
+  return <Panel title="Historical economic indicators" meta={<Link href="/economy">All charts →</Link>}>
     <div className="overview-economy">{cards}</div>
     {failed && <p className="panel-note">Some economic figures are temporarily unavailable.</p>}
     {!cards.length && !failed && <p className="panel-note">Pending verification</p>}

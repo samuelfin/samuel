@@ -108,6 +108,7 @@ describe("Stage E — per-source rights switch", () => {
       "collector.issuer_ir.rights_approved",
       "collector.nbs.rights_approved",
       "collector.ngx.rights_approved",
+      "collector.nuprc.rights_approved",
       "collector.opec.rights_approved",
     ]);
     expect(rows.every((r) => r.value === false)).toBe(true);

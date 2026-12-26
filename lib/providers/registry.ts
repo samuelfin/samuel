@@ -91,6 +91,7 @@ export const DATASETS = {
   "eia.nga_consumption": "eia",
   "economy.observations": "nbs",
   "cbn.publications": "cbn",
+  "nuprc.publications": "nuprc",
   "nbs.publications": "nbs",
   "issuer_ir.documents": "issuer_ir",
   "ngx.documents": "ngx",

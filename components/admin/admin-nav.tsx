@@ -33,12 +33,15 @@ const GROUPS: readonly { label: string; items: readonly NavItem[] }[] = [
       { href: "/admin/economic-calendar", label: "Economic calendar", icon: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" },
       { href: "/admin/editorial", label: "Editorial", icon: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4" },
       { href: "/admin/publications", label: "Publication centre", icon: "M4 4h16v16H4zM8 9h8M8 14h5" },
-      { href: "/admin/newsroom", label: "Intelligence radar", icon: "M3 12h5l3-8 3 16 3-8h4" },
+      { href: "/admin/newsroom", label: "Newsroom", icon: "M3 12h5l3-8 3 16 3-8h4" },
+      { href: "/admin/releases", label: "Domestic releases", adminOnly:true, icon: "M4 5h16M4 12h16M4 19h16" },
+      { href: "/admin/vault/processing", label: "PDF processing", icon: "M5 3h10l4 4v14H5zM8 12h8M8 16h8" },
     ],
   },
   {
     label: "Data and AI",
     items: [
+      { href: "/admin/data-quality", label: "Data quality", adminOnly: true, icon: "M4 13h4l2-6 4 11 2-5h4" },
       { href: "/admin/international", label: "International data", icon: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18" },
       { href: "/admin/vault", label: "Samuel Vault", icon: "M4 7h16v13H4zM4 7l2-3h12l2 3M10 12h4" },
       { href: "/admin/vault/sector-review", label: "Sector tag review", icon: "M4 4h7l9 9-7 7-9-9zM8 8h.01" },

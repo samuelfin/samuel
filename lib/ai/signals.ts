@@ -25,7 +25,8 @@ export function detect(text:string) {
       if (!word || found.has(key)) continue;
       found.add(key);
       const context = parts.slice(Math.max(0,index-1),index+2).join(" ");
-      const flag = /\b(?:no|never|not|den(?:y|ies|ied)|won't|isn't|don't|without)\b/i.test(context)
+      // Published transcripts often use curly apostrophes.
+      const flag = /\b(?:no|never|not|cannot|none|neither|nor|den(?:y|ies|ied)|without|\w+n't)\b/i.test(context.replace(/[\u2018\u2019\u02bc]/g,"'"))
         ? "Check for denial or exclusion"
         : /\b(?:propos\w*|may|might|could|would|if|consider\w*)\b/i.test(context)
           ? "Check for a proposal or condition" : "Verify policy status";

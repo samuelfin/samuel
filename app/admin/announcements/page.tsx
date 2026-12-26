@@ -22,10 +22,10 @@ function formatWat(iso: string | null): string {
 export default async function AnnouncementDeskPage({
   searchParams,
 }: {
-  searchParams: Promise<{ correct?: string }>;
+  searchParams: Promise<{ correct?: string; draft?: string }>;
 }) {
   const staff = await requireStaffRole(["analyst", "editor"]);
-  const { correct } = await searchParams;
+  const { correct, draft } = await searchParams;
   const [documents, announcements, companies] = await Promise.all([
     listPublishableDocuments(),
     listAllAnnouncements(),
@@ -74,7 +74,7 @@ export default async function AnnouncementDeskPage({
                 <div><span>{correcting ? "CORRECT" : "PUBLISH"}</span><h2>{correcting ? "Publish a correction" : "From an approved document"}</h2></div>
                 <span className="admin-count">{ready.length} READY</span>
               </div>
-              <PublishAnnouncementForm documents={documents} companies={companies} correcting={correcting} />
+              <PublishAnnouncementForm key={draft} draft={draft} documents={documents} companies={companies} correcting={correcting} />
             </section>
 
             <section className="admin-panel">

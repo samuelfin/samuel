@@ -14,6 +14,7 @@ import {
 import type { PublishableDocument } from "@/lib/data/announcements";
 import { CompanyPicker } from "@/components/admin/company-picker";
 import type { CompanyOption } from "@/lib/data/companies";
+import { disclosureDraft } from "@/lib/announcements/intake";
 
 const EMPTY: AnnouncementActionState = {};
 
@@ -24,16 +25,20 @@ function Message({ state }: { state: AnnouncementActionState }) {
 }
 
 export function PublishAnnouncementForm({
+  draft,
   documents,
   companies,
   correcting,
 }: {
   documents: PublishableDocument[];
+  draft?: string;
   companies: CompanyOption[];
   correcting?: { announcementId: string; documentId: string; headline: string };
 }) {
   const [state, action, pending] = useActionState(publishAnnouncementAction, EMPTY);
   const publishable = documents.filter((d) => d.canPublish);
+  const selected = !correcting && publishable.find(d => d.id === draft);
+  const suggestion = selected ? disclosureDraft(selected.title) : undefined;
 
   if (!correcting && publishable.length === 0) {
     return (
@@ -66,14 +71,15 @@ export function PublishAnnouncementForm({
       ) : (
         <label>
           Source document <small>Approved documents with a public link</small>
-          <select name="documentId" required defaultValue="">
+          <select name="documentId" required defaultValue={selected ? selected.id : ""}>
             <option value="" disabled>Choose a document…</option>
-            {publishable.map((d) => (
+            {(selected ? [selected] : publishable).map((d) => (
               <option key={d.id} value={d.id}>{d.title}</option>
             ))}
           </select>
         </label>
       )}
+      {selected && <p>Draft from the document title. Check the <a href={selected.sourceUri!} target="_blank" rel="noreferrer">original disclosure ↗</a> and edit before publication.</p>}
       <CompanyPicker
         companies={companies}
         label="Issuer"
@@ -83,7 +89,7 @@ export function PublishAnnouncementForm({
 
       <label>
         Category
-        <select name="category" defaultValue="results">
+        <select name="category" defaultValue={suggestion?.category ?? "results"}>
           {ANNOUNCEMENT_CATEGORIES.map((c) => (
             <option key={c} value={c}>{ANNOUNCEMENT_CATEGORY_LABELS[c]}</option>
           ))}
@@ -92,12 +98,12 @@ export function PublishAnnouncementForm({
 
       <label>
         Headline
-        <input name="headline" required maxLength={MAX_HEADLINE} placeholder="Full-year results for the period ended 31 December 2025" />
+        <input name="headline" defaultValue={suggestion?.headline} required maxLength={MAX_HEADLINE} placeholder="Full-year results for the period ended 31 December 2025" />
       </label>
 
       <label>
         Summary <small>Optional. Plain description of what the document says.</small>
-        <textarea name="summary" rows={3} maxLength={4000} />
+        <textarea name="summary" defaultValue={suggestion?.summary} rows={3} maxLength={4000} />
       </label>
 
       <label>

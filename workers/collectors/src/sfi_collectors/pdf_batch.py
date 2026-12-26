@@ -10,6 +10,11 @@ from pathlib import Path
 from pypdf import PdfReader
 
 
+def clean(text):
+    """Join split character pairs and mark anything that cannot be saved as UTF-8."""
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
 def scan_page(path, index):
     import pypdfium2 as pdfium
     with pdfium.PdfDocument(str(path)) as pdf:
@@ -34,7 +39,7 @@ def packet(path: Path, ocr=False):
         pages = []
         remaining = 5_000_000
         for index, page in enumerate(reader.pages):
-            text = page.extract_text(extraction_mode="layout") or ""
+            text = clean(page.extract_text(extraction_mode="layout") or "")
             method = "embedded"
             if not text.strip() and ocr:
                 text = scan_page(path, index)
@@ -64,9 +69,15 @@ def batch(folder: Path, output: Path, ocr=False):
         try:
             data = packet(path, ocr)
             target = output / (data["sha256"] + (".ocr" if ocr else "") + ".json")
-            payload = json.dumps(data, ensure_ascii=False)
-            with target.open("x", encoding="utf-8") as out:
-                out.write(payload)
+            # An empty packet is what an interrupted write used to leave behind.
+            if target.exists() and target.stat().st_size:
+                raise FileExistsError(target)
+            temp = target.with_suffix(".tmp")
+            try:
+                temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+                temp.replace(target)
+            finally:
+                temp.unlink(missing_ok=True)
             print(json.dumps({"file": path.name, "packet": target.name,
                               "scan_review": [p["page"] for p in data["pages"]
                                               if p["method"] == "needs_scan_review"]}))

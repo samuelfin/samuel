@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Panel, PageHeader, Notice } from "@/components/terminal/ui";
 import { requireStaffRole } from "@/lib/auth/staff";
+import { readAll } from "@/lib/data/read-all";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type Statement = { company_id:string; name:string; id:string|null; period_end:string|null; period_type:string; statement_type:string; reason:string };
@@ -15,22 +16,22 @@ export default async function Publications({searchParams}:{searchParams:Promise<
   const db = createAdminClient();
   if (!db) throw new Error("Publication access unavailable");
   const [reports, drafts, articles, news, documents] = await Promise.all([
-    db.from("statement_release_queue").select("*",{count:"exact"}).order("name").order("period_end",{ascending:false}),
-    db.from("draft_release_queue").select("*",{count:"exact"}).order("updated_at"),
+    readAll<Statement>((from,to)=>db.from("statement_release_queue").select("*",{count:"exact"})
+      .order("name").order("company_id").order("period_end",{ascending:false}).order("id").range(from,to)),
+    readAll<Draft>((from,to)=>db.from("draft_release_queue").select("*",{count:"exact"}).order("updated_at").order("id").range(from,to)),
     db.from("editorial_items").select("id",{count:"exact",head:true}).eq("status","published"),
     db.from("announcements").select("id",{count:"exact",head:true}).eq("status","published"),
     db.from("documents").select("id",{count:"exact",head:true}).eq("review_status","pending"),
   ]);
-  if ([reports,drafts,articles,news,documents].some(r=>r.error) ||
-    reports.count !== reports.data?.length || drafts.count !== drafts.data?.length)
-    throw new Error("Incomplete publication inventory. Check database migrations and query limits.");
-  const rows = reports.data as Statement[];
+  if ([reports,drafts,articles,news,documents].some(r=>r.error))
+    throw new Error("Could not read the publication inventory. Check database migrations.");
+  const rows = reports.data;
   const groups = new Map<string,Statement[]>();
   for (const row of rows) {
     if (!groups.has(row.company_id)) groups.set(row.company_id,[]);
     groups.get(row.company_id)!.push(row);
   }
-  const queue = drafts.data as Draft[];
+  const queue = drafts.data;
   const ready = queue.filter(d=>!d.blocker).slice(0,50);
   const snapshot = Object.fromEntries(ready.map(d=>[d.id,d.revision]));
   async function release(form:FormData) {

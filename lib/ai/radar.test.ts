@@ -8,6 +8,10 @@ it("keeps denials, context and repeated statements together",()=>{
   expect(hits[0].context).toContain("Details follow");
   expect(detect("We may review foreign exchange rules.")[0].flag).toContain("proposal");
   expect(detect("A taxicab.")).toHaveLength(0);
+  for(const denial of ["We won\u2019t change tariffs.","We cannot raise tariffs.","We didn't raise tariffs.",
+    "We haven\u2019t agreed tariffs.","Neither side will raise tariffs."])
+    expect(detect(denial)[0].flag,denial).toContain("denial");
+  expect(detect("We raised tariffs.")[0].flag).toBe("Verify policy status");
 });
 it("rolls forward in Lagos and selects Sunday",()=>{
   expect(nextEdition(new Date("2026-12-19T20:00:00Z"))).toEqual({date:"2026-12-20",slot:5});

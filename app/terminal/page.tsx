@@ -1,14 +1,18 @@
+import { connection } from "next/server";
+import { SnapshotRefresh } from "@/components/public/snapshot-refresh";
+import { displayFigure, figureStatus, headlines, periodLabel } from "@/lib/indicator-display";
+import { FreshnessBadge } from "@/components/public/freshness-badge";
+import { INDICATORS } from "@/lib/catalog/indicators";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EconomicSnapshot, OVERVIEW_SERIES } from "@/components/terminal/economic-snapshot";
-import { listPublicIndicatorHistory } from "@/lib/data/public";
-import { Change, DataTable, MetricTile, PageHeader, Panel, PanelGrid, StatusBadge, Unavailable } from "@/components/terminal/ui";
+import { listPublicIndicatorHistory, dashboardIndicators } from "@/lib/data/public";
+import { Change, DataTable, MetricTile, PageHeader, Panel, PanelGrid, Unavailable } from "@/components/terminal/ui";
 import { getIndexQuotes, getMarketActivity, getMarketBreadth, getMovers, getSectorPerformance, type EquityQuote } from "@/lib/data/markets";
-import { getIndicatorRows, getLiveDatasetIds } from "@/lib/data/economy";
+import { getLiveDatasetIds } from "@/lib/data/economy";
 import { getAiAssistantStatus } from "@/lib/data/content";
 import { listWatchlists, type Watchlist } from "@/lib/data/watchlists";
 import { listPublishedAnnouncements } from "@/lib/data/announcements";
-import { HEADLINE_INDICATOR_IDS, unitLabel } from "@/lib/catalog/indicators";
 import { NGX_SECTORS } from "@/lib/catalog/markets";
 import { ACCESS_LABEL, DATASETS, PROVIDERS, RIGHTS_LABEL, type DatasetId } from "@/lib/providers/registry";
 import { EMPTY, formatAsOf, formatDecimal } from "@/lib/format";
@@ -38,6 +42,7 @@ function moverRows(result: DataResult<EquityQuote[]>) {
 }
 
 export default async function OverviewPage() {
+  await connection();
   const [indices, activity, breadth, gainers, losers, active, sectors, indicators, news, watchlists, ai, liveDatasets, histories] = await Promise.all([
     getIndexQuotes(),
     getMarketActivity(),
@@ -46,7 +51,7 @@ export default async function OverviewPage() {
     getMovers("losers"),
     getMovers("active"),
     getSectorPerformance(),
-    getIndicatorRows(HEADLINE_INDICATOR_IDS),
+    dashboardIndicators(),
     // One panel must not take the whole dashboard down. The loader throws so a
     // broken query is never mistaken for an empty feed; here that is caught and
     // shown as a failure in this panel, which is neither silent nor fatal.
@@ -65,7 +70,8 @@ export default async function OverviewPage() {
   ]);
 
   const latestFigures = histories.flatMap(result => result.status === "fulfilled" ? result.value.slice(-1) : []);
-  const domestic = indicators.filter(row => row.latest.state === "ok");
+  const checked = indicators.checked;
+  const domestic = indicators.indicators;
   const hasSummary = [indices, activity, breadth].some(result => result.state === "ok");
   const hasMovers = [gainers, losers, active].some(result => result.state === "ok");
   const asi = indices.state === "ok" ? indices.data.find((q) => q.indexId === "ngx-asi") : undefined;
@@ -92,6 +98,7 @@ export default async function OverviewPage() {
   return (
     <>
       <PageHeader code="OVR" title="Overview" description="Latest reported figures by period and source." />
+      <SnapshotRefresh checked={checked} failed={indicators.failed || histories.some(r => r.status === "rejected")} />
       <PanelGrid>
         <EconomicSnapshot items={latestFigures} failed={histories.some(result => result.status === "rejected")} />
         {hasSummary ? <Panel title="Market summary" code="MKT" span={8} meta={<Link href="/terminal/markets">Markets →</Link>}>
@@ -130,32 +137,34 @@ export default async function OverviewPage() {
             <DataTable caption="Most active by volume" columns={MOVER_COLUMNS} rows={moverRows(active)} empty={active.state === "unavailable" && <Unavailable result={active} compact />} />
           </Panel>
         </>}
-        {domestic.length > 0 && <Panel title="Domestic releases" code="ECO" span={sectors.state === "ok" ? 7 : 12} flush meta={<Link href="/terminal/economy">Economy →</Link>}>
+        <Panel title="Current market indicators" code="ECO" span={sectors.state === "ok" ? 7 : 12} flush meta={<Link href="/terminal/economy">Economy →</Link>}>
           <DataTable
             caption="Headline Nigerian economic indicators"
             columns={[
               { key: "name", label: "Indicator" },
               { key: "latest", label: "Latest", numeric: true },
-              { key: "unit", label: "Unit" },
               { key: "period", label: "Period" },
               { key: "source", label: "Source" },
               { key: "status", label: "Status" },
             ]}
-            rows={domestic.map(({ definition, latest }) => ({
-              key: definition.id,
-              cells: {
-                name: <Link href={`/terminal/economy#${definition.id}`}>{definition.name}</Link>,
-                latest: latest.state === "ok" ? formatDecimal(latest.data.value) : EMPTY,
-                unit: unitLabel(definition.unit, definition.magnitude),
-                period: latest.state === "ok" && latest.data.period ? `${latest.data.period.start} – ${latest.data.period.end}` : EMPTY,
-                source: PROVIDERS[definition.source].shortName,
-                status: <StatusBadge status={latest.state === "ok" ? latest.data.status : "unavailable"} />,
-              },
-            }))}
+            rows={headlines.map(id => {
+              const series = INDICATORS.find(entry => entry.id === id)!;
+              const item = domestic.find(row => row.seriesId === id);
+              return {
+                key: id,
+                cells: {
+                  name: <Link href={"/economy/" + id}>{series.name}</Link>,
+                  latest: item ? displayFigure(item) : EMPTY,
+                  period: item ? periodLabel(item) : EMPTY,
+                  source: item ? <a href={item.sourceUri} target="_blank" rel="noreferrer">{PROVIDERS[series.source].shortName} ↗</a> : PROVIDERS[series.source].shortName,
+                  status: <FreshnessBadge status={figureStatus(item, checked, { failed: indicators.unavailable.includes(id), held: indicators.review.includes(id) })} />,
+                },
+              };
+            })}
           />
-        </Panel>}
+        </Panel>
 
-        {sectors.state === "ok" && <Panel title="Sector overview" span={domestic.length ? 5 : 12} flush>
+        {sectors.state === "ok" && <Panel title="Sector overview" span={5} flush>
           <DataTable
             caption="NGX sector performance"
             columns={[
