@@ -102,6 +102,9 @@ describe("organization team access", () => {
       "select action, details from public.audit_logs where subject_user_id = $1 order by created_at, id", [teammate],
     );
     expect(membership).toEqual([]);
-    expect(audit.at(-1)).toMatchObject({ action: "organisation.member_removed", details: { previous_role: "viewer" } });
+    // Both rows can share a created_at millisecond and ids are random, so their
+    // order is not guaranteed. Check that each event is kept, not which sorts last.
+    expect(audit.map((row) => row.action).sort()).toEqual(["organisation.member_added", "organisation.member_removed"]);
+    expect(audit.find((row) => row.action === "organisation.member_removed")).toMatchObject({ details: { previous_role: "viewer" } });
   });
 });
