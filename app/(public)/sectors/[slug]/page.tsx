@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublicSector, listPublicStorylines } from "@/lib/data/sectors";
 import { storylineParagraphs } from "@/lib/ai/storyline";
-import { VAULT_NAME } from "@/lib/brand";
+import { SECTORS_PUBLIC_NAME } from "@/lib/brand";
 
 export default async function SectorDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -12,7 +12,7 @@ export default async function SectorDetailPage({ params }: { params: Promise<{ s
   return (
     <article className="section-page">
       <header className="section-hero">
-        <p className="section-eyebrow">{VAULT_NAME.toUpperCase()} · SECTOR</p>
+        <p className="section-eyebrow">{SECTORS_PUBLIC_NAME.toUpperCase()} · SECTOR</p>
         <h1>{sector.name}</h1>
         <p>
           {sector.documents.length} approved document{sector.documents.length !== 1 ? "s" : ""}

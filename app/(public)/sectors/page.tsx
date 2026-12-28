@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { listPublicSectors } from "@/lib/data/sectors";
-import { VAULT_NAME } from "@/lib/brand";
+import { SECTORS_PUBLIC_NAME } from "@/lib/brand";
 
-export const metadata = { title: `Sectors | ${VAULT_NAME}`, description: "Browse Nigerian market sectors with approved documents and economic series." };
+export const metadata = { title: `Sectors | ${SECTORS_PUBLIC_NAME}`, description: "Browse Nigerian market sectors with approved documents and economic series." };
 
 export default async function SectorsPage() {
   const sectors = await listPublicSectors();
   return (
     <div className="section-page">
       <header className="section-hero">
-        <p className="section-eyebrow">{VAULT_NAME.toUpperCase()} · SECTOR OVERVIEW</p>
+        <p className="section-eyebrow">{SECTORS_PUBLIC_NAME.toUpperCase()} · SECTOR OVERVIEW</p>
         <h1>Sector intelligence across the Nigerian market.</h1>
         <p>Each sector shows only approved documents and verified economic series.</p>
       </header>
