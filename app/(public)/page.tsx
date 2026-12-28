@@ -10,6 +10,7 @@ import { SeriesHistory } from "@/components/public/series-history";
 import chartStyles from "@/components/public/series-history.module.css";
 
 import { MacroSnapshot } from "@/components/public/macro-snapshot";
+import { HomeFeatureRow } from "@/components/public/home-feature-row";
 
 export const metadata = {
   title: "Samuel Financial Intelligence",
@@ -58,21 +59,15 @@ export default async function HomePage() {
     <MarketIndicatorStrip indicators={indicators} checked={checked} failed={failed} />
     <SnapshotRefresh checked={checked} failed={failed || chartResults.some(r => r.status === "rejected")} />
     <div className="home-edition-line"><span>NIGERIA · MARKET INTELLIGENCE</span></div>
+    <HomeFeatureRow />
     <div className="dashboard">
       <div className="dashboard-column">
-        <article className="coverage">
-          {lead ? <>
-            <p className="home-kicker">{lead.label} · {formatDate(lead.date)}</p>
-            <h1>{lead.title}</h1>
-            {lead.summary && <p>{lead.summary}</p>}
-            <a className="dashboard-action" href={lead.href} rel="noreferrer">{lead.external ? "Read original disclosure ↗" : "Read the story →"}</a>
-          </> : <>
-            <p className="home-kicker">NIGERIA · DATA &amp; ANALYSIS</p>
-            <h1>Nigeria in figures</h1>
-            <p>Compare inflation, output and exchange rates over time. Follow each figure to its source.</p>
-            <Link className="dashboard-action" href="/economy">Explore the data →</Link>
-          </>}
-        </article>
+        {lead && <article className="dashboard-panel home-lead-story">
+          <p className="home-kicker">{lead.label} · {formatDate(lead.date)}</p>
+          <h2>{lead.title}</h2>
+          {lead.summary && <p>{lead.summary}</p>}
+          <a className="dashboard-action" href={lead.href} rel="noreferrer">{lead.external ? "Read original disclosure ↗" : "Read the story →"}</a>
+        </article>}
 
         <section className="dashboard-panel home-charts" aria-label="Historical economic indicators">
           <div className="panel-title"><h2>Historical economic indicators</h2><Link href="/economy">All indicators →</Link></div>
@@ -111,14 +106,6 @@ export default async function HomePage() {
       </div>
 
       <aside className="dashboard-column">
-        <section className="brief-panel dashboard-panel">
-          <p className="home-kicker">SAMUEL BRIEF</p>
-          <h2>Intelligence in your inbox.</h2>
-          <p>Follow Nigerian companies, market disclosures and economic releases with SAMUEL Brief.</p>
-          <Link className="dashboard-action" href="/brief">Explore SAMUEL Brief →</Link>
-          <small>Newsletter delivery is not connected yet.</small>
-        </section>
-
         <MacroSnapshot indicators={indicators} checked={checked} review={review} unavailable={unavailable} />
 
         <section className="dashboard-panel">
