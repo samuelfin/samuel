@@ -27,6 +27,13 @@ describe("bearer API route guard", () => {
 });
 
 describe("isPublicPath", () => {
+  it("allows only the exact reader search page", () => {
+    expect(isPublicPath("/search")).toBe(true);
+    for (const path of ["/search/admin", "/searching", "/terminal/search", "/admin/search"]) {
+      expect(isPublicPath(path)).toBe(false);
+    }
+  });
+
   it("allows the homepage, sign-in, reset and auth callback routes", () => {
     expect(isPublicPath("/")).toBe(true);
     expect(isPublicPath("/login")).toBe(true);

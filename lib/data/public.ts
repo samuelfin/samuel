@@ -194,3 +194,19 @@ export async function checkedHistories(ids: string[], limit: number) {
   });
   return { results, held, checked };
 }
+
+// Use visitor permissions even when staff search. No bodies or private documents enter search.
+export const readerDirectory = {
+  async publications() {
+    const { data, error } = await createClient().from("company_publications")
+      .select("company_id,title,kind,status,href,ai_assisted")
+      .eq("status", "published").order("published_at", { ascending: false }).limit(100);
+    if (error) fail("company publication titles", error);
+    return data;
+  },
+  async sectors() {
+    const { data, error } = await createClient().from("sectors").select("id,name").order("name");
+    if (error) fail("sector names", error);
+    return data;
+  },
+};
