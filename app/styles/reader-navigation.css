@@ -1,0 +1,48 @@
+.reader-skip { position:absolute; top:-200px; left:12px; z-index:50; padding:12px; background:white; color:#10263b }
+.reader-skip:focus { top:12px }
+.reader-tools {
+  display:grid; grid-template-columns:auto auto minmax(225px, 1fr);
+  align-items:center; gap:0 8px; padding:6px 0;
+  border-top:1px solid #ffffff30; font:600 14px Arial,sans-serif;
+}
+.reader-primary, .reader-search { display:flex; min-width:0 }
+.reader-tools a, .reader-more summary, .reader-search button {
+  display:grid; place-items:center; min-height:44px; padding:0 12px; cursor:pointer;
+}
+.reader-more summary { display:flex; gap:8px; list-style:none }
+.reader-more summary::-webkit-details-marker { display:none }
+.reader-more summary::after { content:"+"; color:var(--pub-gold); font-size:18px }
+.reader-more[open] summary::after { content:"−" }
+.reader-more { position:relative }
+.reader-more nav {
+  position:absolute; z-index:30; top:100%; left:0; background:#142d46;
+  box-shadow:0 12px 24px #0c1c3033; width:205px; padding:6px;
+}
+.reader-more nav a { justify-items:start }
+.reader-tools a:hover, .reader-tools summary:hover, .reader-tools a[aria-current], .reader-more[open] summary {
+  background:#243c55; box-shadow:inset 0 -3px var(--pub-gold);
+}
+.reader-search { justify-self:end; width:min(100%,365px) }
+.reader-search input {
+  min-width:0; flex:1; font:16px Arial,sans-serif; color:#132a42;
+  background:white; border:0; border-radius:3px 0 0 3px; padding:0 10px;
+}
+.reader-search button {
+  border:none; border-radius:0 3px 3px 0; background:var(--pub-gold); color:#101c2b; font:inherit;
+}
+.reader-tools :is(input,button,summary):focus-visible { outline:3px solid #62caff; outline-offset:1px }
+.reader-results a { overflow-wrap:anywhere }
+.reader-results h1 { overflow-wrap:anywhere }
+@media (max-width:1000px) {
+  .reader-tools { grid-template-columns:auto 1fr; row-gap:6px }
+  .reader-primary { grid-column:1/-1; display:grid; grid-template-columns:repeat(6,1fr) }
+  .reader-search { width:100% }
+  .reader-tools a { padding:0 4px }
+  .reader-more nav a { padding:0 12px }
+}
+@media (max-width:620px) {
+  .reader-primary { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .reader-tools { font-size:13px }
+  .reader-more summary,.reader-search button { padding-inline:8px }
+  .reader-primary a { border-bottom:1px solid #ffffff1c }
+}

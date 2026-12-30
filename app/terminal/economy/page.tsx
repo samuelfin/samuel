@@ -1,18 +1,30 @@
 import type { Metadata } from "next";
-import { ChartFrame, DataTable, DefinitionList, Notice, PageHeader, Panel, PanelGrid, StatusBadge } from "@/components/terminal/ui";
+import { ChartFrame, DataTable, DefinitionList, Notice, PageHeader, Panel, PanelGrid } from "@/components/terminal/ui";
 import { RangeSelector } from "@/components/terminal/range-selector";
-import { getIndicatorRows } from "@/lib/data/economy";
-import { unitLabel } from "@/lib/catalog/indicators";
+import Link from "next/link";
+import { connection } from "next/server";
+import { FreshnessBadge } from "@/components/public/freshness-badge";
+import { INDICATORS } from "@/lib/catalog/indicators";
+import { requireUser } from "@/lib/auth/session";
+import { checkedHistories } from "@/lib/data/public";
+import { displayFigure, figureStatus, periodLabel, publishedDate, seriesTitle } from "@/lib/indicator-display";
 import { PROVIDERS } from "@/lib/providers/registry";
 import { FREQUENCY_LABEL } from "@/lib/market-data/status";
-import { EMPTY, formatAsOf, formatDecimal } from "@/lib/format";
+import { EMPTY } from "@/lib/format";
 import { unavailable } from "@/lib/market-data/types";
 
 export const metadata: Metadata = { title: "Economy" };
 
 export default async function EconomyPage() {
-  const rows = await getIndicatorRows();
-  const anyConnected = rows.some((r) => r.latest.state === "ok");
+  await connection();
+  await requireUser();
+  const { results, held, checked } = await checkedHistories(INDICATORS.map((definition) => definition.id), 1);
+  const rows = INDICATORS.map((definition, index) => {
+    const result = results[index];
+    return { definition, failed: result.status === "rejected", latest: result.status === "fulfilled" ? result.value.at(-1) : undefined };
+  });
+  const anyConnected = rows.some((r) => r.latest);
+  const anyFailed = rows.some((r) => r.failed);
 
   return (
     <>
@@ -24,31 +36,28 @@ export default async function EconomyPage() {
             columns={[
               { key: "name", label: "Indicator" },
               { key: "latest", label: "Latest", numeric: true },
-              { key: "unit", label: "Unit" },
               { key: "period", label: "Reference period" },
               { key: "published", label: "Published" },
               { key: "frequency", label: "Frequency" },
               { key: "source", label: "Source" },
               { key: "status", label: "Status" },
             ]}
-            rows={rows.map(({ definition, latest }) => {
-              const obs = latest.state === "ok" ? latest.data : undefined;
+            rows={rows.map(({ definition, latest, failed }) => {
               return {
                 key: definition.id,
                 cells: {
-                  name: definition.name,
-                  latest: obs ? formatDecimal(obs.value) : EMPTY,
-                  unit: unitLabel(definition.unit, definition.magnitude),
-                  period: obs?.period ? `${obs.period.start} – ${obs.period.end}` : EMPTY,
-                  published: obs ? formatAsOf(obs.provenance.publishedAt, false) : EMPTY,
+                  name: <Link href={"/economy/" + definition.id}>{seriesTitle(definition)}</Link>,
+                  latest: latest ? displayFigure(latest) : EMPTY,
+                  period: latest ? periodLabel(latest) : EMPTY,
+                  published: latest ? publishedDate(latest) ?? "Pending verification" : EMPTY,
                   frequency: FREQUENCY_LABEL[definition.frequency],
                   source: PROVIDERS[definition.source].shortName,
-                  status: <StatusBadge status={obs ? obs.status : "unavailable"} />,
+                  status: <FreshnessBadge status={figureStatus(latest, checked, { failed, held: held.has(definition.id) })} />,
                 },
               };
             })}
           />
-          {!anyConnected && (
+          {!anyConnected && !anyFailed && (
             <div className="panel-foot">
               <Notice>No official series has been ingested yet. Phase 2a adds controlled imports of CBN, NBS and DMO releases, each with source link, reference period and publication date.</Notice>
             </div>

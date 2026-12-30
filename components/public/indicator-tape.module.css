@@ -1,0 +1,31 @@
+.bar {
+  display:flex;
+  align-items:stretch;
+  background:var(--pub-navy);
+  color:white;
+  font-size:13px;
+  line-height:1.4;
+  font-variant-numeric:tabular-nums;
+  min-width:0;
+  overflow:hidden;
+}
+.window { overflow:hidden; flex:1; min-width:0 }
+.track { display:flex; width:max-content; animation:roll 85s linear infinite }
+.empty { display:flex; width:100%; align-items:center; flex-wrap:wrap; padding:14px 20px; gap:6px 18px }
+.empty b, .empty a { color:var(--pub-gold-hover) }
+.empty a { margin-left:auto }
+.group { display:flex; flex:none; min-width:100vw; justify-content:space-around }
+.cell { display:flex; align-items:center; white-space:nowrap; gap:10px; padding:15px 20px }
+.cell::after { content:""; height:16px; border-right:1px solid #ffffff45; margin-left:25px }
+.cell b { color:var(--pub-gold-hover); font-weight:650 }
+.cell small { color:#cbd5de; font-size:12px }
+.window:hover .track, .window:focus-visible .track { animation-play-state:paused }
+@keyframes roll { to { transform:translateX(-50%) } }
+@media (prefers-reduced-motion:reduce) {
+  .window { overflow-x:auto }
+  .track { animation:none }
+  .group + .group { display:none }
+}
+@media(max-width:600px) {
+  .cell { padding:12px; gap:7px; font-size:12px }
+}

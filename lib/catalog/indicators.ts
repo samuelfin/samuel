@@ -207,6 +207,13 @@ export const INDICATORS: readonly IndicatorDefinition[] = [
   },
 ];
 
+/** Market figures with no display licence. Named so readers can see the gap; never given a value here. */
+export const LICENCE_GATED = [
+  { name: "Brent crude oil", reason: "Awaiting a provider with display rights." },
+  { name: "NGX All-Share Index", reason: "Awaiting an NGX market data licence." },
+  { name: "NGX market capitalisation", reason: "Awaiting an NGX market data licence." },
+] as const;
+
 /** Indicators shown on the Overview dashboard. */
 export const HEADLINE_INDICATOR_IDS: readonly string[] = ["cpi-headline-yoy", "mpr", "usdngn-official", "gdp-real-growth-yoy", "fx-reserves-gross"];
 

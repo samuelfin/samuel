@@ -1,6 +1,7 @@
+import { publicationLink } from "@/lib/search/reader";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getPublicCompany, publicStatements, type PublicStatement } from "@/lib/data/public";
+import { companyPublications, getPublicCompany, publicStatements, type PublicStatement } from "@/lib/data/public";
 
 function number(value: string) {
   const [whole, decimal] = value.split(".");
@@ -35,12 +36,31 @@ export default async function PublicCompanyPage({ params }: { params: Promise<{ 
   const { slug } = await params;
   const company = await getPublicCompany(slug);
   if (!company) notFound();
-  const statements = await publicStatements(company.id).catch(() => null);
+  const [statements,stories] = await Promise.all([
+    publicStatements(company.id).catch(() => null),
+    companyPublications(company.id).catch(() => null),
+  ]);
   return <article className="section-page">
     <header className="section-hero">
       <Link className="section-eyebrow" href="/companies">← ALL COMPANIES</Link>
       <h1>{company.name}</h1><p>{company.sector ?? "Sector not recorded"} · {company.listingStatus}</p>
     </header>
+    <section className="section-card section-wide">
+      <p className="section-eyebrow">PUBLICATIONS</p><h2>Research and announcements</h2>
+      {stories === null ? <div role="status">
+        <p>We could not load this company’s publications. Financial statements are checked separately below.</p>
+        <a href={`/companies/${company.slug}`}>Try again</a> · <Link href="/news">Browse all news</Link>
+      </div> :
+        stories.length ? stories.map(item => {
+          const href = publicationLink(item);
+          return <article key={item.kind+item.id} className="news-entry">
+          <p>{item.kind} · {item.published_at?.slice(0,10)} {item.ai_assisted && "· AI-assisted"}</p>
+          <h3>{href ? <a href={href} rel="noreferrer">{item.title}</a> : item.title}</h3>
+          {item.status === "withdrawn" ? <p>Withdrawn · {item.withdrawal_reason}</p> :
+            item.correction_reason && <p>Correction · {item.correction_reason}</p>}
+        </article>;
+        }) : <p>No published research or announcements yet. <Link href="/research">Browse Samuel research</Link></p>}
+    </section>
     <section className="section-card section-wide">
       <p className="section-eyebrow">REPORTED DATA</p><h2>Financial statements</h2>
       {statements === null ? <p>Financial statements are temporarily unavailable.</p> :

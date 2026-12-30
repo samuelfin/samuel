@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "vault:dev": "node scripts/vault-dev.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

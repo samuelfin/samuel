@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { listPublicAnnouncements, listPublicEditorial } from "@/lib/data/public";
 import { newsFeed } from "@/lib/data/news-feed";
 import { NewsStrip } from "@/components/public/news-strip";
@@ -21,7 +22,7 @@ export default async function PublicNewsPage() {
         <h2><a href={story.href} rel="noreferrer">{story.title}{story.external && " ↗"}</a></h2>
         {story.summary && <p>{story.summary}</p>}
       </article>)}
-      {!stories.length && announcements && articles && <p>No published stories yet.</p>}
+      {!stories.length && announcements && articles && <p>No published stories yet. <Link href="/sectors">Explore sector documents</Link> or <Link href="/economy">view economic history</Link>.</p>}
       {announcements?.map(item => (item.status === "withdrawn" || item.correctionReason) &&
         <p key={item.id}>{item.headline} — {item.status === "withdrawn" ? "Withdrawn · " + item.withdrawalReason : "Correction · " + item.correctionReason}</p>)}
       <a href="/corrections">Corrections and withdrawals →</a>

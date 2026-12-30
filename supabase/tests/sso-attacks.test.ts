@@ -509,6 +509,15 @@ describe("SSO attack tests", () => {
     expect(err.message).toContain("revoked");
   });
 
+  it("allows the admin server to list domains without direct writes or anonymous reads", async () => {
+    const { rows } = await db.query(`
+      select has_table_privilege('service_role', 'public.organisation_sso_domains', 'SELECT') as readable,
+             has_table_privilege('service_role', 'public.organisation_sso_domains', 'INSERT,UPDATE,DELETE,TRUNCATE') as writable,
+             has_table_privilege('anon', 'public.organisation_sso_domains', 'SELECT') as exposed
+    `);
+    expect(rows).toEqual([{ readable: true, writable: false, exposed: false }]);
+  });
+
   // 29. revoke_sso_domain rejects double-revocation with clear message
   it("blocks double revocation with a clear message", async () => {
     const { rows: dRows } = await db.query<{ add_sso_domain: string }>(

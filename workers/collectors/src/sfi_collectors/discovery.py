@@ -61,6 +61,13 @@ def discover_documents(root_url: str, allowed_hosts: frozenset[str], *, max_page
         seen.add(page_url)
         response = fetch(page_url, allowed_hosts, max_bytes=max_bytes)
         pages_read += 1
+        if response.content_type in _DOCUMENT_TYPES and _valid_document(response.body, response.content_type):
+            if len(documents) >= max_documents or total_bytes + len(response.body) > max_total_bytes:
+                return documents
+            documents.append((response.url, urlsplit(response.url).path.rsplit("/", 1)[-1],
+                              response.body, response.content_type))
+            total_bytes += len(response.body)
+            continue
         if response.content_type not in ("text/html", "application/xhtml+xml"):
             continue
         parser = _Links()
@@ -79,6 +86,9 @@ def discover_documents(root_url: str, allowed_hosts: frozenset[str], *, max_page
                 (".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
                 (".xls", "application/vnd.ms-excel")) if path.endswith(suffix)), None)
             if expected_mime:
+                if absolute in seen:
+                    continue
+                seen.add(absolute)
                 doc = fetch(absolute, allowed_hosts, max_bytes=max_bytes)
                 mime = _DOCUMENT_TYPES.get(doc.content_type, expected_mime)
                 if _valid_document(doc.body, mime):

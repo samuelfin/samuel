@@ -13,15 +13,17 @@ def extract_document(body: bytes, mime_type: str) -> dict[str, object]:
         if reader.is_encrypted:
             raise ValueError("Encrypted PDF requires manual review")
         pages = []
+        clipped = False
         remaining = 200_000
         for index, page in enumerate(reader.pages[:100], start=1):
             text = page.extract_text() or ""
             kept = text[:min(4000, remaining)]
+            clipped |= len(text) != len(kept)
             pages.append({"page": index, "text": kept})
             remaining -= len(kept)
             if remaining <= 0:
                 break
-        return {"kind": "text_extract", "pages": pages, "truncated": len(reader.pages) > len(pages) or remaining <= 0}
+        return {"kind": "text_extract", "pages": pages, "truncated": clipped or len(reader.pages) > len(pages) or remaining <= 0}
     if mime_type == "text/csv":
         text = body.decode("utf-8-sig", errors="replace")
         rows = []

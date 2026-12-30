@@ -23,7 +23,7 @@ function useChartWidth() {
   return [ref, width] as const;
 }
 
-const price = new Intl.NumberFormat("en-US", { maximumFractionDigits: 3, minimumFractionDigits: 2 });
+const price = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export function SeriesHistory({ points, annual, series }: {
@@ -31,7 +31,7 @@ export function SeriesHistory({ points, annual, series }: {
 }) {
   const [selected, select] = useState<string | null>(null);
   const [chartRef, chartWidth] = useChartWidth();
-  const title = series?.name ?? (annual ? "Nigeria GDP" : "US crude oil production");
+  const title = series?.id === "wb-nga-fx-rate" ? "USD/NGN · annual average" : series?.name ?? (annual ? "Nigeria GDP" : "US crude oil production");
   const population = series?.unit === "count";
   const percent = series?.unit === "percent";
   const fred = series?.source === "fred";
@@ -67,9 +67,9 @@ export function SeriesHistory({ points, annual, series }: {
   const axis = energy ? "Million barrels per day" : population ? "Millions of people" :
     percent ? "Percent" : fx ? "Naira per US dollar" : billions ? "Current US$ · billions" : "Current US$ per person";
   const format = (v: number) => percent ? price.format(v) + "%" : fx ? "₦" + price.format(v) :
-    population || energy ? price.format(v) : (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("en-US",{ minimumFractionDigits:2, maximumFractionDigits:2 });
+    energy ? v.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : population ? price.format(v) : (v < 0 ? "−$" : "$") + Math.abs(v).toLocaleString("en-US",{ minimumFractionDigits:2, maximumFractionDigits:2 });
   return <article className={styles.card}>
-    <div className={styles.top}><span>{fred ? "FRED" : energy ? "US EIA" : "World Bank"} · Reported</span><span>{annual ? "Annual" : "Monthly"}</span></div>
+    <div className={styles.top}><span>{fred ? "FRED" : energy ? "US EIA" : "World Bank"} · Historical</span><span>{annual ? "Annual" : "Monthly"}</span></div>
     <h2>{title}</h2>
     <div className={styles.number} aria-live="polite">
       <strong>{format(current.amount)}</strong> {unit}

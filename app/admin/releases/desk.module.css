@@ -1,0 +1,21 @@
+.desk { display:grid; gap:18px; max-width:1280px; margin:0 auto; min-width:0; font-size:14px; line-height:1.55; color:#172739 }
+.desk section { min-width:0; padding:22px; background:white; border:1px solid #dce3e9; overflow:auto; border-radius:8px }
+.desk h1,.desk h2,.desk h3,.desk p { margin:0 0 8px }
+.desk h2 { font-size:19px }
+.desk a { color:#125685; text-decoration:underline; text-underline-offset:3px }
+.desk article { padding:16px 0; border-top:1px solid #dce3e9; overflow-wrap:anywhere }
+.desk table { border-collapse:collapse; width:100%; font-size:13px }
+.desk th,.desk td { padding:10px 12px; text-align:left; border-bottom:1px solid #e1e7ec }
+.desk th { background:#102439; color:white }
+.desk form,.tools { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:12px 0 }
+.desk label { display:grid; gap:4px; font-size:13px; font-weight:600; max-width:100% }
+.desk select,.desk input,.desk button { font:inherit; color:inherit; border:1px solid #b5c3d0; background:white; padding:9px 12px; border-radius:4px; max-width:100% }
+.desk button { background:#102439; color:white; cursor:pointer }
+.desk button:hover { background:#244869 }
+.desk summary { cursor:pointer; font-weight:600; padding:10px 0 }
+.desk [role=alert] { background:#fff2df; padding:12px; color:#713a09 }
+.split { display:grid; grid-template-columns:1fr 1fr; gap:16px }
+.split iframe { width:100%; height:72vh; border:1px solid #cdd7e0 }
+.split pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:48vh; overflow:auto; font-size:12px; background:#f4f7fa; padding:12px }
+.split > div { min-width:0; overflow:auto }
+@media(max-width:850px){.split{grid-template-columns:1fr}.split iframe{height:50vh}}

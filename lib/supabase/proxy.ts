@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC_PATHS = ["/login", "/signup", "/reset-password", "/auth/", "/companies", "/news", "/ipo", "/calendar", "/methodology", "/corrections", "/research", "/markets", "/economy", "/sectors", "/screeners", "/brief", "/enterprise", "/membership", "/intelligence-centre", "/api/public/snapshot"];
 
 function isPublicSitePath(pathname: string): boolean {
-  return pathname === "/" || PUBLIC_PATHS.some((path) => path.endsWith("/") ? pathname.startsWith(path) : pathname === path || pathname.startsWith(`${path}/`));
+  return pathname === "/" || pathname === "/search" || PUBLIC_PATHS.some((path) => path.endsWith("/") ? pathname.startsWith(path) : pathname === path || pathname.startsWith(`${path}/`));
 }
 
 const BEARER_API_PREFIX = "/api/v1/";

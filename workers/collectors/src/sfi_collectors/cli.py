@@ -18,6 +18,8 @@ from .international import SERIES, collect_series
 # operator rights switch is set here AND the database switch
 # collector.<provider>.rights_approved is on with an active collection licence.
 SOURCES = {
+    "nuprc": ("nuprc", "nuprc.publications", "NUPRC_ROOT_URL", "NUPRC_ALLOWED_HOSTS",
+              "SFI_NUPRC_REUSE_APPROVED", "nuprc.gov.ng", "statistical_release"),
     "cbn": ("cbn", "cbn.publications", "CBN_ROOT_URL", "CBN_ALLOWED_HOSTS", "SFI_CBN_REUSE_APPROVED",
             "cbn.gov.ng", "statistical_release"),
     "nbs": ("nbs", "nbs.publications", "NBS_ROOT_URL", "NBS_ALLOWED_HOSTS", "SFI_NBS_WRITTEN_REUSE_APPROVED",
@@ -60,6 +62,8 @@ def collect(provider: str, trigger: str) -> dict[str, object]:
     if not root:
         raise RuntimeError(f"Configure the fixed allowlisted source URL in {root_key}")
     hosts = _csv_env(hosts_key, default_hosts)
+    if default_hosts and any(host != default_hosts and not host.endswith("." + default_hosts) for host in hosts):
+        raise RuntimeError("Source domain does not match provider")
     if not hosts:
         raise RuntimeError(f"Configure a host allowlist in {hosts_key}")
 
@@ -78,6 +82,11 @@ def collect(provider: str, trigger: str) -> dict[str, object]:
             storage_path = store.put(digest_doc.digest, body, mime_type)
         try:
             extraction = extract_document(body, mime_type)
+            # Bound escaped JSON, including multi-byte text, before submitting a batch.
+            parts = extraction.get("pages", extraction.get("rows", []))
+            while parts and len(json.dumps(extraction).encode()) > 250_000:
+                del parts[len(parts) * 3 // 4:]
+                extraction["truncated"] = True
             extraction_status = "succeeded"
             error_message = None
         except Exception as exc:  # Encrypted, malformed and unsupported documents remain pending for a person.
