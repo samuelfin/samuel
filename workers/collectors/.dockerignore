@@ -1,0 +1,9 @@
+**
+!pyproject.toml
+!Dockerfile
+!railway_worker.py
+!tests/
+!tests/test_auto_refresh.py
+!src/
+!src/sfi_collectors/
+!src/sfi_collectors/*.py
